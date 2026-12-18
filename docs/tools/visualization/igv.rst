@@ -41,7 +41,7 @@ BAM and VCF files must be sorted and indexed before loading into IGV.
 
 .. code-block:: bash
 
-   igv.sh
+   igv        # Bioconda install; use igv.sh with the downloaded bundle
 
 Load files through the GUI (File > Load from File) or by passing them as
 command-line arguments.

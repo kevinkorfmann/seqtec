@@ -45,7 +45,9 @@ Build the bisulfite-converted genome index (one-time step per reference).
 
 .. code-block:: bash
 
-   deduplicate_bismark --bam bismark_output/sample.bam
+   deduplicate_bismark --paired --bam \
+     --output_dir bismark_output/ \
+     bismark_output/trimmed_R1_bismark_bt2_pe.bam
 
 **Step 4 -- Extract methylation calls**
 
@@ -53,7 +55,8 @@ Build the bisulfite-converted genome index (one-time step per reference).
 
    bismark_methylation_extractor --paired-end --comprehensive \
      --CX --cytosine_report --genome_folder /ref/ \
-     -o methylation/ bismark_output/sample.deduplicated.bam
+     -o methylation/ \
+     bismark_output/trimmed_R1_bismark_bt2_pe.deduplicated.bam
 
 Key Parameters
 --------------

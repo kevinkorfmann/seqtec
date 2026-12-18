@@ -24,25 +24,32 @@ Basic Usage
 
 .. code-block:: bash
 
-   java -jar picard.jar MarkDuplicates \
-     I=sample.sorted.bam \
-     O=sample.dedup.bam \
-     M=sample.dup_metrics.txt \
-     REMOVE_DUPLICATES=false
+   picard MarkDuplicates \
+     -I sample.sorted.bam \
+     -O sample.dedup.bam \
+     -M sample.dup_metrics.txt \
+     --REMOVE_DUPLICATES false
 
 **Collect alignment summary metrics**
 
 .. code-block:: bash
 
-   java -jar picard.jar CollectAlignmentSummaryMetrics \
-     R=reference.fa I=sample.dedup.bam O=alignment_metrics.txt
+   picard CollectAlignmentSummaryMetrics \
+     -R reference.fa -I sample.dedup.bam -O alignment_metrics.txt
 
 **Collect insert size distribution**
 
 .. code-block:: bash
 
-   java -jar picard.jar CollectInsertSizeMetrics \
-     I=sample.dedup.bam O=insert_metrics.txt H=insert_hist.pdf
+   picard CollectInsertSizeMetrics \
+     -I sample.dedup.bam -O insert_metrics.txt -H insert_hist.pdf
+
+.. note::
+
+   The Bioconda package installs a ``picard`` wrapper script. If you downloaded
+   the JAR file instead, replace ``picard`` with ``java -jar picard.jar``. The
+   legacy ``KEY=value`` argument style (``I=sample.bam``) still works but
+   prints a deprecation warning.
 
 Key Parameters
 --------------
@@ -53,24 +60,24 @@ Key Parameters
 
    * - Flag / option
      - Description
-   * - ``I``
+   * - ``-I``
      - Input BAM or SAM file.
-   * - ``O``
+   * - ``-O``
      - Output BAM or metrics file.
-   * - ``M``
+   * - ``-M``
      - Duplication metrics output file (used with ``MarkDuplicates``).
-   * - ``R``
+   * - ``-R``
      - Reference FASTA file (required by several collectors).
-   * - ``REMOVE_DUPLICATES``
+   * - ``--REMOVE_DUPLICATES``
      - If ``true``, discard duplicate reads from the output BAM instead of only
        flagging them (default: ``false``).
-   * - ``H``
+   * - ``-H``
      - Histogram PDF output file (used with ``CollectInsertSizeMetrics``).
-   * - ``VALIDATION_STRINGENCY``
+   * - ``--VALIDATION_STRINGENCY``
      - How strictly to validate the input (``STRICT``, ``LENIENT``, or
        ``SILENT``). Set to ``LENIENT`` or ``SILENT`` to skip non-critical
        format warnings.
-   * - ``CREATE_INDEX``
+   * - ``--CREATE_INDEX``
      - If ``true``, create a BAM index file alongside the output BAM (default:
        ``false``).
 

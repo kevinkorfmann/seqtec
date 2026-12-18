@@ -58,7 +58,7 @@ pysradb (Python alternative)
 
    # Python alternative
    pip install pysradb
-   pysradb download -y -t 8 --out-dir ./data SRP123456
+   pysradb download -y -t 8 --out-dir ./data -p SRP123456
 
 Nanopore test data
 ^^^^^^^^^^^^^^^^^^
@@ -71,7 +71,10 @@ long-read alignment tools.
    mamba install -c bioconda sra-tools
    prefetch SRR28655382
    fasterq-dump --split-files SRR28655382
-   samtools quickcheck SRR28655382.fastq
+
+   # Sanity check: show the first record and count the reads
+   head -4 SRR28655382.fastq
+   awk 'END {print NR/4 " reads"}' SRR28655382.fastq
 
 Key Parameters
 --------------

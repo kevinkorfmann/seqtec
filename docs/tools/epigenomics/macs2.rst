@@ -27,13 +27,17 @@ Basic Usage
 **ATAC-seq peak calling**
 
 For ATAC-seq data, use ``--nomodel`` with ``--shift`` and ``--extsize`` to
-centre reads on the Tn5 cut site.
+centre a 200 bp window on each Tn5 cut site. These options only take effect
+with single-end style input (``-f BAM``); in ``BAMPE`` mode MACS2 piles up
+whole fragments and ignores them. To call peaks on whole fragments instead,
+use ``-f BAMPE`` and drop the three options.
 
 .. code-block:: bash
 
    macs2 callpeak -t sample.filtered.bam \
-     -f BAMPE -g hs \
+     -f BAM -g hs \
      --nomodel --shift -100 --extsize 200 \
+     --keep-dup all \
      -n sample --outdir macs2_output/ \
      -q 0.01
 
@@ -70,7 +74,8 @@ Key Parameters
        ChIP-seq.
    * - ``-f``
      - Input format (``BAMPE`` for paired-end BAM, ``BAM`` for single-end).
-       ``BAMPE`` uses actual fragment sizes from paired reads.
+       ``BAMPE`` uses actual fragment sizes from paired reads and ignores
+       ``--shift`` and ``--extsize``.
    * - ``-g``
      - Effective genome size (``hs`` for human, ``mm`` for mouse, or a numeric
        value).
@@ -88,6 +93,9 @@ Key Parameters
        ``--extsize 200`` for ATAC-seq to centre on cut sites).
    * - ``--extsize``
      - Extend reads to this fragment size when ``--nomodel`` is set.
+   * - ``--keep-dup``
+     - How to treat reads at identical positions. Use ``all`` when duplicates
+       were already removed upstream (default: ``1``).
    * - ``--broad``
      - Call broad peaks (gapped peaks) instead of narrow peaks. Use for
        diffuse histone marks.

@@ -22,19 +22,28 @@ Installation
 Basic Usage
 -----------
 
-Build the Bracken database (a one-time step per Kraken2 database and read
-length), then estimate species-level abundance from a Kraken2 report.
+Bracken needs a k-mer distribution file for the chosen read length inside the
+Kraken2 database directory. The pre-built Kraken2 databases already ship
+these files for read lengths of 50, 75, 100, 150, 200, 250, and 300 bp, so no
+build step is required. Choose the value closest to your read length; for
+long reads use 300.
 
 .. code-block:: bash
 
-   # Build Bracken database (one-time)
-   bracken-build -d kraken2_db/ -t 8 -k 35 -l 1000
-
-   # Estimate species abundance
+   # Estimate species abundance (pre-built database, long reads)
    bracken -d kraken2_db/ \
      -i report.txt \
      -o bracken_output.txt \
-     -r 1000 -l S -t 10
+     -r 300 -l S -t 10
+
+A different read length requires a database you built yourself with
+``kraken2-build``, because ``bracken-build`` reads the library FASTA files
+that the pre-built archives do not include:
+
+.. code-block:: bash
+
+   # Optional: generate a distribution for another read length (one-time)
+   bracken-build -d my_kraken2_db/ -t 8 -k 35 -l 1000
 
 Key Parameters
 --------------
@@ -46,15 +55,17 @@ Key Parameters
    * - Flag / option
      - Description
    * - ``-d``
-     - Path to the Kraken2 database directory (must contain the Bracken
-       database files after running ``bracken-build``).
+     - Path to the Kraken2 database directory (must contain a
+       ``database<N>mers.kmer_distrib`` file for the read length given with
+       ``-r``).
    * - ``-i``
      - Input Kraken2 report file (the ``--report`` output from Kraken2).
    * - ``-o``
      - Output file for re-estimated abundance values.
    * - ``-r``
-     - Read length used during sequencing (must match the ``-l`` value used
-       when building the Bracken database).
+     - Read length of the k-mer distribution to use (default 100). Must match
+       a distribution file present in the database, i.e. the ``-l`` value
+       passed to ``bracken-build``.
    * - ``-l``
      - Taxonomic level for re-estimation: ``S`` (species), ``G`` (genus),
        ``F`` (family), ``O`` (order), ``C`` (class), ``P`` (phylum),

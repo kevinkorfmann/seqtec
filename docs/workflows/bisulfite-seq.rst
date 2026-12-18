@@ -48,7 +48,8 @@ Implementation
 
          rule all:
              input:
-                 expand("results/methylation/{sample}.bismark.cov.gz", sample=SAMPLES),
+                 expand("results/methylation/{sample}.deduplicated.bismark.cov.gz",
+                        sample=SAMPLES),
                  "results/multiqc/multiqc_report.html"
 
          rule trim_galore:
@@ -99,6 +100,7 @@ Implementation
                  """
                  deduplicate_bismark --paired --bam \
                    --output_dir results/dedup/ \
+                   --outfile {wildcards.sample} \
                    {input}
                  """
 
@@ -106,7 +108,7 @@ Implementation
              input:
                  "results/dedup/{sample}.deduplicated.bam"
              output:
-                 "results/methylation/{sample}.bismark.cov.gz"
+                 "results/methylation/{sample}.deduplicated.bismark.cov.gz"
              params:
                  idx=BISMARK_IDX
              threads: 8
@@ -124,7 +126,8 @@ Implementation
 
          rule multiqc:
              input:
-                 expand("results/methylation/{sample}.bismark.cov.gz", sample=SAMPLES)
+                 expand("results/methylation/{sample}.deduplicated.bismark.cov.gz",
+                        sample=SAMPLES)
              output:
                  "results/multiqc/multiqc_report.html"
              conda: "envs/multiqc.yaml"

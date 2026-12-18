@@ -58,7 +58,7 @@ Key Parameters
      - Enable automatic adapter detection for paired-end data by overlap
        analysis.
    * - ``--thread``
-     - Number of worker threads (default 2, maximum 16).
+     - Number of worker threads (default 3, maximum 16).
    * - ``--cut_front`` / ``--cut_tail``
      - Sliding-window quality trimming from the 5' or 3' end.
    * - ``--trim_poly_g``

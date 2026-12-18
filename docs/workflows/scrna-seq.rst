@@ -64,7 +64,7 @@ Implementation
                  """
                  STAR --runThreadN {threads} \
                    --genomeDir {params.idx} \
-                   --readFilesIn {input.r1} {input.r2} \
+                   --readFilesIn {input.r2} {input.r1} \
                    --readFilesCommand zcat \
                    --soloType CB_UMI_Simple \
                    --soloCBwhitelist {params.wl} \
@@ -122,7 +122,7 @@ Implementation
              """
              STAR --runThreadN ${task.cpus} \
                --genomeDir ${star_index} \
-               --readFilesIn ${r1} ${r2} \
+               --readFilesIn ${r2} ${r1} \
                --readFilesCommand zcat \
                --soloType CB_UMI_Simple \
                --soloCBwhitelist ${whitelist} \

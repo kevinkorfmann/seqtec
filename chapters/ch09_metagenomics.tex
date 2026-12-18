@@ -685,15 +685,16 @@ rule fastp_qc:
 rule remove_host:
     input:
         r1="results/trimmed/{sample}_R1.trimmed.fastq.gz",
-        r2="results/trimmed/{sample}_R2.trimmed.fastq.gz",
-        ref=REF_HOST
+        r2="results/trimmed/{sample}_R2.trimmed.fastq.gz"
     output:
         r1="results/hostfree/{sample}_R1.fastq.gz",
         r2="results/hostfree/{sample}_R2.fastq.gz"
+    params:
+        idx=REF_HOST  # Bowtie2 index prefix (not a file)
     threads: 8
     shell:
         """
-        bowtie2 -x {input.ref} -1 {input.r1} -2 {input.r2} \
+        bowtie2 -x {params.idx} -1 {input.r1} -2 {input.r2} \
             --very-sensitive -p {threads} \
             --un-conc-gz results/hostfree/{wildcards.sample}_R%.fastq.gz \
             -S /dev/null 2> results/qc/{wildcards.sample}.host_stats.txt

@@ -66,11 +66,17 @@ Implementation
                  samtools index {output.bam}
                  """
 
+         rule faidx:
+             input: REFERENCE
+             output: REFERENCE + ".fai"
+             shell: "samtools faidx {input}"
+
          rule clair3:
              input:
                  bam="results/aligned/{sample}.sorted.bam",
                  bai="results/aligned/{sample}.sorted.bam.bai",
-                 ref=REFERENCE
+                 ref=REFERENCE,
+                 fai=REFERENCE + ".fai"
              output:
                  vcf="results/clair3/{sample}/merge_output.vcf.gz"
              params:
@@ -99,7 +105,7 @@ Implementation
                  stats="results/variants/{sample}_stats.txt"
              shell:
                  """
-                 bcftools filter -i 'QUAL>=20 && INFO/DP>=10' \
+                 bcftools filter -i 'QUAL>=20 && FMT/DP>=10' \
                    {input} -Oz -o {output.filtered}
                  bcftools view -v snps {output.filtered} -Oz -o {output.snps}
                  bcftools stats {output.filtered} > {output.stats}
@@ -114,7 +120,7 @@ Implementation
 
          params.samplesheet  = "samplesheet.csv"
          params.reference    = "ref/reference.fna"
-         params.clair3_model = "\${CONDA_PREFIX}/bin/models/ont"
+         params.clair3_model = "\${CONDA_PREFIX}/bin/models/r1041_e82_400bps_sup_v500"
          params.outdir       = "results"
 
          process MINIMAP2_ALIGN {
@@ -152,6 +158,7 @@ Implementation
                        path("merge_output.vcf.gz"), emit: vcf
              script:
              """
+             samtools faidx ${reference}
              run_clair3.sh \
                --bam_fn=${bam} \
                --ref_fn=${reference} \
@@ -177,7 +184,7 @@ Implementation
                  path("${sample_id}_stats.txt"), emit: stats
              script:
              """
-             bcftools filter -i 'QUAL>=20 && INFO/DP>=10' \
+             bcftools filter -i 'QUAL>=20 && FMT/DP>=10' \
                ${vcf} -Oz -o ${sample_id}_filtered.vcf.gz
              bcftools view -v snps ${sample_id}_filtered.vcf.gz \
                -Oz -o ${sample_id}_snps.vcf.gz

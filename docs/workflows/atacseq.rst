@@ -70,15 +70,16 @@ Implementation
          rule bowtie2_align:
              input:
                  r1="results/trimmed/{sample}_R1.trimmed.fastq.gz",
-                 r2="results/trimmed/{sample}_R2.trimmed.fastq.gz",
-                 index=REF
+                 r2="results/trimmed/{sample}_R2.trimmed.fastq.gz"
              output:
                  bam="results/aligned/{sample}.sorted.bam"
+             params:
+                 index=REF    # index prefix, not a file, so it cannot be an input
              threads: 16
              conda: "envs/align.yaml"
              shell:
                  """
-                 bowtie2 -x {input.index} \
+                 bowtie2 -x {params.index} \
                    -1 {input.r1} -2 {input.r2} \
                    --very-sensitive -X 2000 --no-mixed --no-discordant \
                    --threads {threads} \
@@ -112,15 +113,16 @@ Implementation
              input:
                  "results/filtered/{sample}.filtered.bam"
              output:
-                 "results/shifted/{sample}.shifted.bam"
+                 bam="results/shifted/{sample}.shifted.bam",
+                 unsorted=temp("results/shifted/{sample}.shifted.unsorted.bam")
              threads: 4
              conda: "envs/align.yaml"
              shell:
                  """
-                 alignmentSieve -b {input} -o {output} \
+                 alignmentSieve -b {input} -o {output.unsorted} \
                    --ATACshift --numberOfProcessors {threads}
-                 samtools sort -@ {threads} -o {output} {output}
-                 samtools index {output}
+                 samtools sort -@ {threads} -o {output.bam} {output.unsorted}
+                 samtools index {output.bam}
                  """
 
          rule macs2_callpeak:
@@ -138,7 +140,6 @@ Implementation
                  macs2 callpeak -t {input} \
                    -f BAMPE -g {params.genome} \
                    -n {params.name} --outdir results/peaks/ \
-                   --nomodel --shift -100 --extsize 200 \
                    --keep-dup all -q 0.05
                  """
 
@@ -268,7 +269,6 @@ Implementation
              macs2 callpeak -t ${bam} \
                -f BAMPE -g ${params.genome_size} \
                -n ${sample_id} --outdir . \
-               --nomodel --shift -100 --extsize 200 \
                --keep-dup all -q 0.05
              """
          }

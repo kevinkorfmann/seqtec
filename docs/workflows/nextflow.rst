@@ -164,7 +164,8 @@ Running the Pipeline
    nextflow run main.nf -profile docker
    nextflow run main.nf -resume
    nextflow run nf-core/rnaseq -r 3.14.0 \
-     --input samplesheet.csv --genome GRCh38 -profile singularity
+     --input samplesheet.csv --outdir results \
+     --genome GRCh38 -profile singularity
 
 See Also
 --------

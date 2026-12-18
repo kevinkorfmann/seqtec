@@ -38,7 +38,8 @@ Run a quasi-likelihood differential expression analysis from a count matrix.
    group <- factor(c("control", "control", "treated", "treated"))
 
    y <- DGEList(counts = counts, group = group)
-   y <- filterByExpr(y) |> (\(keep) y[keep, , keep.lib.sizes = FALSE])()
+   keep <- filterByExpr(y)
+   y <- y[keep, , keep.lib.sizes = FALSE]
    y <- calcNormFactors(y)
    design <- model.matrix(~ group)
    y <- estimateDisp(y, design)

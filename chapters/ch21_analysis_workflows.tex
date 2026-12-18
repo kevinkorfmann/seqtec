@@ -215,7 +215,7 @@ nextflow.enable.dsl = 2
 params.reads     = "data/*_{R1,R2}.fastq.gz"
 params.ref       = "ref/GRCh38.fa"
 params.outdir    = "results"
-params.dbsnp     = "ref/dbsnp_156.vcf.gz"
+
 
 process FASTP {
     tag "${sample_id}"
@@ -247,6 +247,7 @@ process BWA_MEM2 {
     input:
         tuple val(sample_id), path(reads)
         path(ref)
+        path(ref_idx)
 
     output:
         tuple val(sample_id), path("*.sorted.bam"), path("*.sorted.bam.bai"), emit: bam
@@ -286,6 +287,7 @@ process HAPLOTYPE_CALLER {
     input:
         tuple val(sample_id), path(bam), path(bai)
         path(ref)
+        path(ref_idx)
 
     output: tuple val(sample_id), path("*.g.vcf.gz"), path("*.g.vcf.gz.tbi"), emit: gvcf
 
@@ -305,6 +307,7 @@ process JOINT_GENOTYPE {
         path(gvcfs)
         path(tbis)
         path(ref)
+        path(ref_idx)
 
     output: path("all_samples.vcf.gz"), emit: vcf
 
@@ -335,17 +338,25 @@ process VEP_ANNOTATE {
 
 workflow {
     reads_ch = Channel.fromFilePairs(params.reads, checkIfExists: true)
-    ref_ch   = Channel.value(file(params.ref))
+    ref      = file(params.ref)
+    ref_ch   = Channel.value(ref)
+    // Stage the files that sit next to the FASTA: .fai, the
+    // bwa-mem2 index, and the GATK sequence dictionary
+    ref_idx_ch = Channel
+        .fromPath(["${params.ref}.*",
+                   "${ref.parent}/${ref.baseName}.dict"],
+                  checkIfExists: true)
+        .collect()
 
     FASTP(reads_ch)
-    BWA_MEM2(FASTP.out.trimmed, ref_ch)
+    BWA_MEM2(FASTP.out.trimmed, ref_ch, ref_idx_ch)
     MARKDUP(BWA_MEM2.out.bam)
-    HAPLOTYPE_CALLER(MARKDUP.out.bam, ref_ch)
+    HAPLOTYPE_CALLER(MARKDUP.out.bam, ref_ch, ref_idx_ch)
 
     gvcfs = HAPLOTYPE_CALLER.out.gvcf.map { it[1] }.collect()
     tbis  = HAPLOTYPE_CALLER.out.gvcf.map { it[2] }.collect()
 
-    JOINT_GENOTYPE(gvcfs, tbis, ref_ch)
+    JOINT_GENOTYPE(gvcfs, tbis, ref_ch, ref_idx_ch)
     VEP_ANNOTATE(JOINT_GENOTYPE.out.vcf)
 }
 \end{lstlisting}
@@ -671,7 +682,7 @@ rule filter_bam:
     shell:
         """
         # Remove mitochondrial, low MAPQ, unmapped, not proper pair
-        samtools view -b -h -f 2 -q 30 {input} \
+        samtools view -h -f 2 -q 30 {input} \
           | grep -v "chrM" \
           | samtools view -b -o temp_{wildcards.sample}.bam -
         # Remove duplicates
@@ -696,7 +707,7 @@ rule macs2_peaks:
     shell:
         """
         macs2 callpeak -t {input} \
-          -f BAMPE -g hs --nomodel --shift -100 --extsize 200 \
+          -f BAMPE -g hs \
           --keep-dup all -q 0.05 \
           -n {params.prefix} --outdir {params.outdir}
         """
@@ -794,7 +805,7 @@ process FILTER_BAM {
     """
     # Filter: proper pairs, MAPQ>=30, no chrM
     samtools view -b -h -f 2 -q 30 ${bam} \
-      $(samtools idxstats ${bam} | cut -f1 | grep -v chrM | tr '\\n' ' ') \
+      \$(samtools idxstats ${bam} | cut -f1 | grep -v -e chrM -e '*' | tr '\\n' ' ') \
       | samtools sort -o no_mito.bam -
     # Remove duplicates
     sambamba markdup -t ${task.cpus} --remove-duplicates no_mito.bam dedup.bam
@@ -812,7 +823,6 @@ process MACS2 {
     script:
     """
     macs2 callpeak -t ${bam} -f BAMPE -g hs \
-      --nomodel --shift -100 --extsize 200 \
       --keep-dup all -q 0.05 -n ${sample_id}
     """
 }
@@ -832,7 +842,10 @@ process BIGWIG {
 
 workflow {
     reads_ch   = Channel.fromFilePairs(params.reads, checkIfExists: true)
-    bt2_idx_ch = Channel.value(params.bt2_index)
+    // Bowtie2 takes an index prefix, not a file: pass it as an
+    // absolute path so it still resolves inside the task work dirs
+    bt2_idx_ch = Channel.value(
+        file(params.bt2_index).toAbsolutePath().toString())
     bl_ch      = Channel.value(file(params.blacklist))
 
     FASTP(reads_ch)
@@ -932,12 +945,13 @@ rule filter_and_dedup:
     conda: "envs/align.yaml"
     shell:
         """
+        # per-sample temp name: jobs for different samples run in parallel
         samtools view -b -f 2 -q 30 {input} \
-          | samtools sort -o temp.bam -
+          | samtools sort -o temp_{wildcards.sample}.bam -
         sambamba markdup -t {threads} --remove-duplicates \
-          temp.bam {output.bam}
+          temp_{wildcards.sample}.bam {output.bam}
         samtools index {output.bam}
-        rm -f temp.bam*
+        rm -f temp_{wildcards.sample}.bam*
         """
 
 rule macs2_callpeak:
@@ -1054,7 +1068,9 @@ workflow {
         .map { row -> tuple(row.sample_id, file(row.fastq_1), file(row.fastq_2), row.control_id) }
 
     ch_reads   = ch_input.map { it[0..2] }
-    bt2_idx_ch = Channel.value(params.bt2_index)
+    // absolute index prefix, so it resolves inside the task work dirs
+    bt2_idx_ch = Channel.value(
+        file(params.bt2_index).toAbsolutePath().toString())
 
     FASTP(ch_reads)
     BOWTIE2_ALIGN(FASTP.out.trimmed, bt2_idx_ch)
@@ -1065,11 +1081,15 @@ workflow {
     ch_control   = BOWTIE2_ALIGN.out.bam  // also includes controls
 
     ch_paired = ch_treatment
-        .combine(ch_with_control, by: 0)
-        .map { sample_id, t_bam, t_bai, ctrl_id -> [sample_id, t_bam, t_bai, ctrl_id] }
-        .combine(ch_control.map { [it[0], it[1], it[2]] }, by: 0)
+        .combine(ch_with_control, by: 0)   // sample, bam, bai, ctrl_id
+        .filter { it[3] }                  // input rows have no control
+        // re-key on the control ID, then attach the control BAM
+        .map { sample_id, t_bam, t_bai, ctrl_id ->
+               [ctrl_id, sample_id, t_bam, t_bai] }
+        .combine(ch_control, by: 0)
+        .map { ctrl_id, sample_id, t_bam, t_bai, c_bam, c_bai ->
+               [sample_id, t_bam, t_bai, c_bam, c_bai] }
 
-    // Simplified: directly call peaks
     MACS2_CALLPEAK(ch_paired)
 }
 \end{lstlisting}
@@ -1117,8 +1137,8 @@ rule all:
 
 rule starsolo:
     input:
-        r1="data/{sample}_R1.fastq.gz",  # cDNA read
-        r2="data/{sample}_R2.fastq.gz"   # barcode+UMI read
+        r1="data/{sample}_R1.fastq.gz",  # barcode+UMI read
+        r2="data/{sample}_R2.fastq.gz"   # cDNA read
     output:
         bam="results/starsolo/{sample}/Aligned.sortedByCoord.out.bam",
         mtx="results/starsolo/{sample}/Solo.out/Gene/filtered/matrix.mtx"
@@ -1132,7 +1152,7 @@ rule starsolo:
         """
         STAR --runThreadN {threads} \
           --genomeDir {params.idx} \
-          --readFilesIn {input.r1} {input.r2} \
+          --readFilesIn {input.r2} {input.r1} \
           --readFilesCommand zcat \
           --soloType CB_UMI_Simple \
           --soloCBwhitelist {params.wl} \
@@ -1193,7 +1213,7 @@ process STARSOLO {
     """
     STAR --runThreadN ${task.cpus} \
       --genomeDir ${star_index} \
-      --readFilesIn ${r1} ${r2} \
+      --readFilesIn ${r2} ${r1} \
       --readFilesCommand zcat \
       --soloType CB_UMI_Simple \
       --soloCBwhitelist ${whitelist} \
@@ -1281,6 +1301,7 @@ cellranger count --id=sample1 \
   --transcriptome=/ref/refdata-gex-GRCh38-2024-A \
   --fastqs=/data/sample1/ \
   --sample=sample1 \
+  --create-bam=true \
   --localcores=16 --localmem=64
 \end{lstlisting}
 
@@ -1379,7 +1400,8 @@ BISMARK_IDX = config["bismark_index"]
 
 rule all:
     input:
-        expand("results/methylation/{sample}.bismark.cov.gz", sample=SAMPLES),
+        expand("results/methylation/{sample}.deduplicated.bismark.cov.gz",
+               sample=SAMPLES),
         "results/multiqc/multiqc_report.html"
 
 rule trim_galore:
@@ -1403,8 +1425,8 @@ rule bismark_align:
         r1="results/trimmed/{sample}_R1_val_1.fq.gz",
         r2="results/trimmed/{sample}_R2_val_2.fq.gz"
     output:
-        bam="results/bismark/{sample}_pe.bam",
-        report="results/bismark/{sample}_PE_report.txt"
+        bam="results/bismark/{sample}_R1_val_1_bismark_bt2_pe.bam",
+        report="results/bismark/{sample}_R1_val_1_bismark_bt2_PE_report.txt"
     threads: 8
     params:
         idx=BISMARK_IDX
@@ -1420,21 +1442,22 @@ rule bismark_align:
 
 rule bismark_dedup:
     input:
-        "results/bismark/{sample}_pe.bam"
+        "results/bismark/{sample}_R1_val_1_bismark_bt2_pe.bam"
     output:
-        "results/bismark/{sample}_pe.deduplicated.bam"
+        "results/bismark/{sample}.deduplicated.bam"
     conda: "envs/bismark.yaml"
     shell:
         """
         deduplicate_bismark --bam --paired \
-          -o results/bismark/ {input}
+          --output_dir results/bismark/ \
+          --outfile {wildcards.sample} {input}
         """
 
 rule methylation_extract:
     input:
-        "results/bismark/{sample}_pe.deduplicated.bam"
+        "results/bismark/{sample}.deduplicated.bam"
     output:
-        "results/methylation/{sample}.bismark.cov.gz"
+        "results/methylation/{sample}.deduplicated.bismark.cov.gz"
     threads: 8
     params:
         idx=BISMARK_IDX
@@ -1451,8 +1474,10 @@ rule methylation_extract:
 
 rule multiqc:
     input:
-        expand("results/bismark/{sample}_PE_report.txt", sample=SAMPLES),
-        expand("results/methylation/{sample}.bismark.cov.gz", sample=SAMPLES)
+        expand("results/bismark/{sample}_R1_val_1_bismark_bt2_PE_report.txt",
+               sample=SAMPLES),
+        expand("results/methylation/{sample}.deduplicated.bismark.cov.gz",
+               sample=SAMPLES)
     output:
         "results/multiqc/multiqc_report.html"
     conda: "envs/qc.yaml"

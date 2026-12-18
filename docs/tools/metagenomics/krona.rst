@@ -16,9 +16,10 @@ Installation
 
 .. code-block:: bash
 
-   mamba install -c bioconda krona
+   mamba install -c bioconda krona krakentools
 
-After installation, update the NCBI taxonomy database used by Krona:
+``krakentools`` provides the ``kreport2krona.py`` helper used below. After
+installation, update the NCBI taxonomy database used by Krona:
 
 .. code-block:: bash
 

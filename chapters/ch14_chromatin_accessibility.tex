@@ -460,6 +460,7 @@ configfile: "config.yaml"
 
 SAMPLES = config["samples"]
 GENOME = config["genome"]   # Bowtie2 index prefix
+HOMER_GENOME = config["homer_genome"]  # e.g. hg38, or a FASTA path
 BLACKLIST = config["blacklist"]
 EFFECTIVE_GENOME = config["effective_genome_size"]
 
@@ -470,7 +471,8 @@ rule all:
                sample=SAMPLES),
         expand("results/bigwig/{sample}.bw", sample=SAMPLES),
         "results/diffbind/differential_peaks.tsv",
-        "results/motifs/homer_results/knownResults.html",
+        expand("results/motifs/{sample}/knownResults.html",
+               sample=SAMPLES),
         expand("results/qc/{sample}_fragment_sizes.pdf",
                sample=SAMPLES)
 
@@ -506,6 +508,7 @@ rule bowtie2_align:
             --no-discordant --threads {threads} \
             -x {GENOME} \
             -1 {input.r1} -2 {input.r2} \
+        | samtools fixmate -m -u - - \
         | samtools sort -@ {threads} -O bam \
             -o {output.bam}
         """
@@ -544,8 +547,11 @@ rule tn5_shift:
     conda: "envs/deeptools.yaml"
     shell:
         """
+        # alignmentSieve output is no longer coordinate-sorted
         alignmentSieve -b {input.bam} \
-            --ATACshift -o {output.bam}
+            --ATACshift -o {output.bam}.unsorted
+        samtools sort -o {output.bam} {output.bam}.unsorted
+        rm {output.bam}.unsorted
         samtools index {output.bam}
         """
 
@@ -604,16 +610,16 @@ rule homer_motifs:
     input:
         peaks = "results/peaks/{sample}_peaks.narrowPeak"
     output:
-        dir = directory("results/motifs/homer_results"),
-        html = "results/motifs/homer_results/knownResults.html"
+        html = "results/motifs/{sample}/knownResults.html"
     params:
-        genome = GENOME
+        genome = HOMER_GENOME,
+        outdir = "results/motifs/{sample}"
     threads: 4
     conda: "envs/homer.yaml"
     shell:
         """
         findMotifsGenome.pl {input.peaks} \
-            {params.genome} {output.dir} \
+            {params.genome} {params.outdir} \
             -size 200 -p {threads}
         """
 
@@ -654,9 +660,12 @@ rule multiqc:
 nextflow.enable.dsl=2
 
 params.reads          = "raw_data/*_R{1,2}.fastq.gz"
-params.genome_index   = "reference/genome"
-params.genome_fasta   = "reference/genome.fa"
-params.blacklist      = "reference/blacklist.bed"
+// Reference paths are used directly inside task work directories,
+// so they must be absolute
+params.genome_index   = "${launchDir}/reference/genome"
+params.genome_fasta   = "${launchDir}/reference/genome.fa"
+params.blacklist      = "${launchDir}/reference/blacklist.bed"
+params.motifs         = "${launchDir}/reference/motifs.jaspar"
 params.effective_size = "2.7e9"
 params.outdir         = "results"
 
@@ -700,6 +709,7 @@ process BOWTIE2_ALIGN {
         --threads ${task.cpus} \
         -x ${params.genome_index} \
         -1 ${reads[0]} -2 ${reads[1]} \
+    | samtools fixmate -m -u - - \
     | samtools sort -@ ${task.cpus} -O bam \
         -o ${sample_id}_raw.bam
     """
@@ -751,8 +761,10 @@ process TN5_SHIFT {
 
     script:
     """
+    # alignmentSieve output is no longer coordinate-sorted
     alignmentSieve -b ${bam} --ATACshift \
-        -o ${sample_id}_shifted.bam
+        -o unsorted.bam
+    samtools sort -o ${sample_id}_shifted.bam unsorted.bam
     samtools index ${sample_id}_shifted.bam
     """
 }
@@ -805,8 +817,7 @@ process FOOTPRINTING {
                mode: 'copy'
 
     input:
-    tuple val(sample_id), path(bam), path(bai)
-    tuple val(sample_id), path(peaks)
+    tuple val(sample_id), path(bam), path(bai), path(peaks)
 
     output:
     path "TOBIAS_output/*"
@@ -824,7 +835,7 @@ process FOOTPRINTING {
         --outdir TOBIAS_output
 
     TOBIAS BINDetect \
-        -m motif_database.jaspar \
+        -m ${params.motifs} \
         -s TOBIAS_output/*_footprints.bw \
         -b ${peaks} \
         --genome ${params.genome_fasta} \
@@ -845,7 +856,8 @@ workflow {
     TN5_SHIFT(FILTER_BAM.out.bam)
     CALL_PEAKS(TN5_SHIFT.out.bam)
     BIGWIG(TN5_SHIFT.out.bam)
-    FOOTPRINTING(TN5_SHIFT.out.bam, CALL_PEAKS.out.peaks)
+    // join on sample ID so BAM and peaks belong to the same sample
+        FOOTPRINTING(TN5_SHIFT.out.bam.join(CALL_PEAKS.out.peaks))
 }
 \end{lstlisting}
 

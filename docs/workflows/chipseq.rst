@@ -44,8 +44,9 @@ Implementation
 
          rule all:
              input:
-                 expand("results/peaks/{sample}_peaks.narrowPeak",
+                 expand("results/peaks/{sample}_peaks.filtered.narrowPeak",
                         sample=SAMPLES),
+                 expand("results/qc/{sample}_frip.txt", sample=SAMPLES),
                  expand("results/bigwig/{sample}.normalized.bw",
                         sample=SAMPLES),
                  "results/multiqc/multiqc_report.html"
@@ -71,15 +72,16 @@ Implementation
          rule bowtie2_align:
              input:
                  r1="results/trimmed/{sample}_R1.trimmed.fastq.gz",
-                 r2="results/trimmed/{sample}_R2.trimmed.fastq.gz",
-                 index=REF
+                 r2="results/trimmed/{sample}_R2.trimmed.fastq.gz"
              output:
                  bam="results/aligned/{sample}.sorted.bam"
+             params:
+                 index=REF    # index prefix, not a file, so it cannot be an input
              threads: 16
              conda: "envs/align.yaml"
              shell:
                  """
-                 bowtie2 -x {input.index} \
+                 bowtie2 -x {params.index} \
                    -1 {input.r1} -2 {input.r2} \
                    --very-sensitive -X 1000 \
                    --threads {threads} \

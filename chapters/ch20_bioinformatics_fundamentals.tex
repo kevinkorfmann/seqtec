@@ -108,15 +108,17 @@ Containers provide a higher level of reproducibility than package managers by en
 
 \begin{lstlisting}[language=bash,caption={Using containers for bioinformatics.},label=lst:containers]
 # Pull and run a Docker image for FastQC
-docker pull biocontainers/fastqc:v0.12.1
-docker run --rm -v $(pwd):/data biocontainers/fastqc:v0.12.1 \
+IMG=quay.io/biocontainers/fastqc:0.12.1--hdfd78af_0
+docker pull $IMG
+docker run --rm -v $(pwd):/data $IMG \
   fastqc /data/sample_R1.fastq.gz /data/sample_R2.fastq.gz
 
 # On HPC: convert Docker image to Singularity/Apptainer
-singularity pull docker://biocontainers/fastqc:v0.12.1
-singularity exec fastqc_v0.12.1.sif fastqc sample_R1.fastq.gz
+singularity pull fastqc_0.12.1.sif docker://$IMG
+singularity exec fastqc_0.12.1.sif fastqc sample_R1.fastq.gz
 
-# BioContainers provides images for most bioinformatics tools
+# BioContainers builds an image for every Bioconda package (hosted
+# on quay.io; the tag is the tool version plus a build string)
 # See: https://biocontainers.pro
 \end{lstlisting}
 
@@ -454,19 +456,19 @@ bedtools jaccard -a set1.bed -b set2.bed
 
 \begin{lstlisting}[language=bash,caption={Picard MarkDuplicates and metrics collection.},label=lst:picard]
 # Mark PCR duplicates
-java -jar picard.jar MarkDuplicates \
-  I=sample.sorted.bam \
-  O=sample.dedup.bam \
-  M=sample.dup_metrics.txt \
-  REMOVE_DUPLICATES=false
+picard MarkDuplicates \
+  -I sample.sorted.bam \
+  -O sample.dedup.bam \
+  -M sample.dup_metrics.txt \
+  --REMOVE_DUPLICATES false
 
 # Collect alignment summary metrics
-java -jar picard.jar CollectAlignmentSummaryMetrics \
-  R=reference.fa I=sample.dedup.bam O=alignment_metrics.txt
+picard CollectAlignmentSummaryMetrics \
+  -R reference.fa -I sample.dedup.bam -O alignment_metrics.txt
 
 # Collect insert size distribution
-java -jar picard.jar CollectInsertSizeMetrics \
-  I=sample.dedup.bam O=insert_metrics.txt H=insert_hist.pdf
+picard CollectInsertSizeMetrics \
+  -I sample.dedup.bam -O insert_metrics.txt -H insert_hist.pdf
 \end{lstlisting}
 
 \subsection{IGV: Visual Inspection}
@@ -492,6 +494,7 @@ bamCoverage -b sample.bam -o sample.bw \
 multiBamSummary bins -b rep1.bam rep2.bam rep3.bam \
   -o results.npz -p 8
 plotCorrelation -in results.npz --corMethod spearman \
+  --whatToPlot heatmap \
   -o correlation_heatmap.pdf --plotFileFormat pdf
 
 # Generate heatmap of signal around TSS
@@ -875,8 +878,9 @@ snakemake -n --cores 8
 # Execute locally with 8 cores
 snakemake --cores 8 --use-conda
 
-# Execute on a SLURM cluster
-snakemake --cores 100 --use-conda --slurm \
+# Execute on a SLURM cluster (Snakemake >= 8, with the
+# snakemake-executor-plugin-slurm package installed)
+snakemake --executor slurm --jobs 100 --use-conda \
   --default-resources slurm_partition=standard mem_mb=8000
 
 # Generate the workflow DAG visualization
@@ -1047,7 +1051,8 @@ nextflow run main.nf -resume
 
 # Run an nf-core pipeline directly
 nextflow run nf-core/rnaseq -r 3.14.0 \
-  --input samplesheet.csv --genome GRCh38 -profile singularity
+  --input samplesheet.csv --outdir results \
+  --genome GRCh38 -profile singularity
 \end{lstlisting}
 
 \subsection{Snakemake vs Nextflow: Detailed Comparison}

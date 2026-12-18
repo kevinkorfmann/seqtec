@@ -38,12 +38,13 @@ Pulling and running a BioContainers image
 .. code-block:: bash
 
    # Pull and run a Docker image for FastQC
-   docker pull biocontainers/fastqc:v0.12.1
-   docker run --rm -v $(pwd):/data biocontainers/fastqc:v0.12.1 \
+   docker pull quay.io/biocontainers/fastqc:0.12.1--hdfd78af_0
+   docker run --rm -v $(pwd):/data quay.io/biocontainers/fastqc:0.12.1--hdfd78af_0 \
      fastqc /data/sample_R1.fastq.gz /data/sample_R2.fastq.gz
 
-   # BioContainers provides images for most bioinformatics tools
-   # See: https://biocontainers.pro
+   # BioContainers provides an image for every Bioconda package, hosted on
+   # quay.io. Tags combine the tool version and a build string; list them at
+   # https://quay.io/repository/biocontainers/fastqc?tab=tags
 
 ``--rm`` removes the container after it exits. ``-v $(pwd):/data`` mounts
 your current directory into the container at ``/data`` so that input files
@@ -54,7 +55,7 @@ Running an interactive shell
 
 .. code-block:: bash
 
-   docker run --rm -it -v $(pwd):/data biocontainers/samtools:v1.19 bash
+   docker run --rm -it -v $(pwd):/data quay.io/biocontainers/samtools:1.19--h50ea8bc_0 bash
 
 This drops you into a shell inside the container where ``samtools`` is
 available.

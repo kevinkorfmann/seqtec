@@ -108,8 +108,9 @@ Running the Pipeline
    # Execute locally
    snakemake --cores 8 --use-conda
 
-   # Execute on SLURM cluster
-   snakemake --cores 100 --use-conda --slurm \
+   # Execute on a SLURM cluster (Snakemake >= 8; needs the
+   # snakemake-executor-plugin-slurm package)
+   snakemake --executor slurm --jobs 100 --use-conda \
      --default-resources slurm_partition=standard mem_mb=8000
 
    # Generate DAG

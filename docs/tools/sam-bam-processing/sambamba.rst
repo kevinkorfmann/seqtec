@@ -59,8 +59,8 @@ Key Parameters
      - A filter expression for selecting reads (e.g.,
        ``"mapping_quality >= 30 and not duplicate"``).
    * - ``--tmpdir DIR``
-     - Directory for temporary files during sorting (defaults to the current
-       directory).
+     - Directory for temporary files during sorting and duplicate marking
+       (defaults to the system temporary directory, usually ``/tmp``).
    * - ``--overflow-list-size INT``
      - Size of the overflow hash table list used during duplicate marking; tune
        for very large files.

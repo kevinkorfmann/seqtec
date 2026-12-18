@@ -32,7 +32,7 @@ Run BRAKER with RNA-seq evidence provided as a BAM alignment file.
      --bam=rnaseq_aligned.bam \
      --species=myspecies \
      --softmasking \
-     --cores 8
+     --threads 8
 
 Key Parameters
 --------------
@@ -55,7 +55,7 @@ Key Parameters
    * - ``--softmasking``
      - Indicate that the genome has been soft-masked (lowercase letters for
        repeats). BRAKER will respect the masking during gene prediction.
-   * - ``--cores``
+   * - ``--threads``
      - Number of CPU threads to use.
    * - ``--gff3``
      - Output gene predictions in GFF3 format (default is GTF).

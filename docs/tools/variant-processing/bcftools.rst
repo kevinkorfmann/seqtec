@@ -28,7 +28,7 @@ Apply minimum quality and depth filters to a VCF file.
 
 .. code-block:: bash
 
-   bcftools filter -i 'QUAL>=20 && INFO/DP>=10' \
+   bcftools filter -i 'QUAL>=20 && FMT/DP>=10' \
      clair3_output/merge_output.vcf.gz \
      -Oz -o filtered.vcf.gz
 
@@ -57,7 +57,8 @@ Key Parameters
      - Description
    * - ``filter -i EXPR``
      - Include only records matching the expression (e.g.
-       ``'QUAL>=20 && INFO/DP>=10'``).
+       ``'QUAL>=20 && FMT/DP>=10'``). Clair3 and DeepVariant store depth
+       per sample (``FMT/DP``); GATK and bcftools also write ``INFO/DP``.
    * - ``filter -e EXPR``
      - Exclude records matching the expression.
    * - ``view -v TYPE``

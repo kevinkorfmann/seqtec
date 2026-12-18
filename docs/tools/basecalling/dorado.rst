@@ -23,7 +23,7 @@ Pre-compiled binaries are available for Linux (x86_64, aarch64) and macOS.
 .. code-block:: bash
 
    # Example for Linux x86_64
-   wget https://github.com/nanoporetech/dorado/releases/latest/download/dorado-<version>-linux-x64.tar.gz
+   wget https://cdn.oxfordnanoportal.com/software/analysis/dorado-<version>-linux-x64.tar.gz
    tar -xzf dorado-<version>-linux-x64.tar.gz
    export PATH=$PWD/dorado-<version>-linux-x64/bin:$PATH
 

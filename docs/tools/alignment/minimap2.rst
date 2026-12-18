@@ -29,7 +29,7 @@ BAM file.
 
    # Download and index reference
    wget -q https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/005/845/GCA_000005845.2_ASM584v2/GCA_000005845.2_ASM584v2_genomic.fna.gz
-   gunzip GCA_000005845.2_ASM584v2_genomic.fna.gz
+   gunzip -c GCA_000005845.2_ASM584v2_genomic.fna.gz > reference.fna
    samtools faidx reference.fna
 
    # Align nanopore reads

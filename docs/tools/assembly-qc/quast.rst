@@ -30,7 +30,7 @@ Evaluate a polished assembly against a reference genome downloaded from NCBI.
 
    # Download reference for comparison
    wget -q https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/005/845/GCF_000005845.2_ASM584v2/GCF_000005845.2_ASM584v2_genomic.fna.gz
-   gunzip GCF_000005845.2_ASM584v2_genomic.fna.gz
+   gunzip -c GCF_000005845.2_ASM584v2_genomic.fna.gz > reference.fna
 
    quast medaka_output/consensus.fasta \
      -r reference.fna \

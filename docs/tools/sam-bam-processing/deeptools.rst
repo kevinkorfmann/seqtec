@@ -35,6 +35,7 @@ Basic Usage
    multiBamSummary bins -b rep1.bam rep2.bam rep3.bam \
      -o results.npz -p 8
    plotCorrelation -in results.npz --corMethod spearman \
+     --whatToPlot heatmap \
      -o correlation_heatmap.pdf --plotFileFormat pdf
 
 **Generate a heatmap of signal around TSS**
@@ -76,6 +77,9 @@ Key Parameters
        reference point in ``computeMatrix reference-point``.
    * - ``--corMethod``
      - Correlation method for ``plotCorrelation``: ``spearman`` or ``pearson``.
+   * - ``--whatToPlot``
+     - Plot type for ``plotCorrelation``: ``heatmap`` or ``scatterplot``
+       (required).
 
 Expected Output
 ---------------

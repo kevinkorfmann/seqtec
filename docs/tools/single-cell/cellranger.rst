@@ -38,6 +38,7 @@ feature-barcode matrix for a single sample.
      --transcriptome=/ref/refdata-gex-GRCh38-2024-A \
      --fastqs=/data/sample1/ \
      --sample=sample1 \
+     --create-bam=true \
      --localcores=16 --localmem=64
 
 Cell Ranger auto-detects chemistry by default. If multiple FASTQ directories
@@ -66,14 +67,19 @@ Key Parameters
      - Maximum number of CPU cores to use (default: all available).
    * - ``--localmem``
      - Maximum memory in GB to use (default: 90% of system memory).
+   * - ``--create-bam``
+     - Whether to write the position-sorted BAM file (``true`` or ``false``).
+       Required since Cell Ranger 8.0; ``false`` saves time and disk space.
    * - ``--expect-cells``
-     - Expected number of recovered cells (default: 3000). Cell Ranger uses
-       this as a hint for cell calling.
+     - Expected number of recovered cells, used as a hint for cell calling.
+       Optional: since Cell Ranger 7.0 the value is estimated automatically
+       when the flag is omitted.
    * - ``--chemistry``
      - Assay chemistry (e.g., ``SC3Pv3``). Usually auto-detected.
    * - ``--include-introns``
-     - Count reads mapping to introns (enabled by default since Cell Ranger
-       7.0 for single-nuclei data).
+     - Count reads mapping to introns. Enabled by default since Cell Ranger
+       7.0 for both whole-cell and single-nucleus data; set to ``false`` to
+       count exonic reads only.
 
 Expected Output
 ---------------

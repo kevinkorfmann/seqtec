@@ -563,7 +563,9 @@ rule cellranger_arc:
         summary="results/{sample}/cellranger_arc/outs/"
                 "web_summary.html",
         h5="results/{sample}/cellranger_arc/outs/"
-           "filtered_feature_bc_matrix.h5"
+           "filtered_feature_bc_matrix.h5",
+        fragments="results/{sample}/cellranger_arc/outs/"
+                  "atac_fragments.tsv.gz"
     params:
         sample_id="{sample}",
         outdir="results/{sample}/cellranger_arc"
@@ -579,6 +581,9 @@ rule cellranger_arc:
             --libraries=config/libraries_{wildcards.sample}.csv \
             --localcores={threads} \
             --localmem=60
+        # Snakemake pre-creates the output directory: remove it so
+        # that mv renames the run folder instead of nesting it
+        rm -rf {params.outdir}
         mv {params.sample_id} {params.outdir}
         """
 
@@ -704,6 +709,14 @@ process CELLRANGER_ARC {
 
     script:
     """
+    # Build the libraries CSV (assumes the FASTQ sample name
+    # equals the sample ID)
+    cat > libraries.csv <<EOF
+    fastqs,sample,library_type
+    \$PWD/${gex_fastqs},${sample_id},Gene Expression
+    \$PWD/${atac_fastqs},${sample_id},Chromatin Accessibility
+    EOF
+
     cellranger-arc count \
         --id=${sample_id} \
         --reference=${params.reference} \
@@ -758,7 +771,7 @@ process WNN_INTEGRATION {
 
     output:
     tuple val(sample_id),
-          path("wnn_integrated.rds"),
+          path("${sample_id}_wnn_integrated.rds"),
           emit: integrated
     path("wnn_umap.pdf"), emit: umap_plot
 
@@ -766,7 +779,7 @@ process WNN_INTEGRATION {
     """
     Rscript ${projectDir}/scripts/wnn_integrate.R \
         --input ${rds} \
-        --output wnn_integrated.rds \
+        --output ${sample_id}_wnn_integrated.rds \
         --plot wnn_umap.pdf
     """
 }

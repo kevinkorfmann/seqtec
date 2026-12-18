@@ -47,9 +47,10 @@ file.
 .. code-block:: bash
 
    # On HPC: convert Docker image to Singularity/Apptainer
-   singularity pull docker://biocontainers/fastqc:v0.12.1
+   singularity pull fastqc_0.12.1.sif \
+     docker://quay.io/biocontainers/fastqc:0.12.1--hdfd78af_0
 
-This creates ``fastqc_v0.12.1.sif`` in the current directory.
+This creates ``fastqc_0.12.1.sif`` in the current directory.
 
 Running a tool
 ^^^^^^^^^^^^^^
@@ -58,7 +59,7 @@ Use ``singularity exec`` to run a command inside the container:
 
 .. code-block:: bash
 
-   singularity exec fastqc_v0.12.1.sif fastqc sample_R1.fastq.gz
+   singularity exec fastqc_0.12.1.sif fastqc sample_R1.fastq.gz
 
 By default Singularity bind-mounts your home directory and the current
 working directory, so input files are visible without extra flags.
@@ -79,7 +80,7 @@ Containers work seamlessly with SLURM. Replace direct tool calls with
 
    module load apptainer
 
-   singularity exec fastqc_v0.12.1.sif \
+   singularity exec fastqc_0.12.1.sif \
      fastqc -t 4 sample_R1.fastq.gz sample_R2.fastq.gz
 
 Key Parameters
@@ -128,7 +129,7 @@ After pulling and running the FastQC container you will have:
 
 .. code-block:: text
 
-   fastqc_v0.12.1.sif         # Singularity image file (~250 MB)
+   fastqc_0.12.1.sif         # Singularity image file (~250 MB)
    sample_R1_fastqc.html      # FastQC report
    sample_R1_fastqc.zip       # FastQC data archive
 

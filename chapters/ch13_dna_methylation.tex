@@ -520,9 +520,9 @@ GENOME_DIR = config["genome_dir"]
 rule all:
     input:
         "results/multiqc/multiqc_report.html",
-        expand("results/methylation/{sample}.bismark.cov.gz",
+        expand("results/methylation/{sample}.deduplicated.bismark.cov.gz",
                sample=SAMPLES),
-        expand("results/methylation/{sample}_CpG_report.txt",
+        expand("results/methylation/{sample}.deduplicated.CpG_report.txt.gz",
                sample=SAMPLES),
         "results/dmr/dmrseq_results.tsv"
 
@@ -562,8 +562,9 @@ rule bismark_align:
         genome = GENOME_DIR,
         idx = GENOME_DIR + "/Bisulfite_Genome"
     output:
-        bam = "results/aligned/{sample}_pe.bam",
-        report = "results/aligned/{sample}_PE_report.txt"
+        # Bismark derives output names from the read 1 file name
+        bam = "results/aligned/{sample}_R1_val_1_bismark_bt2_pe.bam",
+        report = "results/aligned/{sample}_R1_val_1_bismark_bt2_PE_report.txt"
     threads: 8
     resources:
         mem_mb = 32000
@@ -574,32 +575,34 @@ rule bismark_align:
             -1 {input.r1} -2 {input.r2} \
             --parallel {threads} \
             --output_dir results/aligned \
-            --temp_dir results/tmp \
-            --non_directional  # Add if using PBAT library
+                --temp_dir results/tmp
+            # Directional libraries are the default; add --pbat for PBAT
+            # libraries or --non_directional for non-directional ones
         """
 
 rule bismark_dedup:
     input:
-        bam = "results/aligned/{sample}_pe.bam"
+        bam = "results/aligned/{sample}_R1_val_1_bismark_bt2_pe.bam"
     output:
-        bam = "results/dedup/{sample}_pe.deduplicated.bam",
-        report = "results/dedup/{sample}_pe.deduplication_report.txt"
+        bam = "results/dedup/{sample}.deduplicated.bam",
+        report = "results/dedup/{sample}.deduplication_report.txt"
     conda: "envs/bismark.yaml"
     shell:
         """
         deduplicate_bismark --paired --bam \
             --output_dir results/dedup \
+            --outfile {wildcards.sample} \
             {input.bam}
         """
 
 rule methylation_extraction:
     input:
-        bam = "results/dedup/{sample}_pe.deduplicated.bam",
+        bam = "results/dedup/{sample}.deduplicated.bam",
         genome = GENOME_DIR
     output:
-        cov = "results/methylation/{sample}.bismark.cov.gz",
-        cpg = "results/methylation/{sample}_CpG_report.txt",
-        mbias = "results/methylation/{sample}_pe.deduplicated.M-bias.txt"
+        cov = "results/methylation/{sample}.deduplicated.bismark.cov.gz",
+        cpg = "results/methylation/{sample}.deduplicated.CpG_report.txt.gz",
+        mbias = "results/methylation/{sample}.deduplicated.M-bias.txt"
     threads: 4
     conda: "envs/bismark.yaml"
     shell:
@@ -616,7 +619,7 @@ rule methylation_extraction:
 rule dmr_analysis:
     input:
         cpg_reports = expand(
-            "results/methylation/{sample}_CpG_report.txt",
+            "results/methylation/{sample}.deduplicated.CpG_report.txt.gz",
             sample=SAMPLES
         )
     output:
@@ -630,11 +633,11 @@ rule multiqc:
     input:
         expand("results/trimmed/{sample}_R1.fastq.gz_trimming_report.txt",
                sample=SAMPLES),
-        expand("results/aligned/{sample}_PE_report.txt",
+        expand("results/aligned/{sample}_R1_val_1_bismark_bt2_PE_report.txt",
                sample=SAMPLES),
-        expand("results/dedup/{sample}_pe.deduplication_report.txt",
+        expand("results/dedup/{sample}.deduplication_report.txt",
                sample=SAMPLES),
-        expand("results/methylation/{sample}_pe.deduplicated.M-bias.txt",
+        expand("results/methylation/{sample}.deduplicated.M-bias.txt",
                sample=SAMPLES)
     output:
         "results/multiqc/multiqc_report.html"
@@ -687,14 +690,14 @@ process BISMARK_INDEX {
     path genome
 
     output:
-    path "BissulfiteGenome", emit: index
+    // genome folder = FASTA plus the Bisulfite_Genome/ index
+    path "genome_dir", emit: index
 
     script:
     """
     mkdir -p genome_dir
     cp ${genome} genome_dir/
     bismark_genome_preparation genome_dir/
-    mv genome_dir/Bisulfite_Genome BisulfiteGenome
     """
 }
 
@@ -715,7 +718,7 @@ process BISMARK_ALIGN {
 
     script:
     """
-    bismark --genome . \
+    bismark --genome ${index} \
         -1 ${reads[0]} -2 ${reads[1]} \
         --parallel ${task.cpus} \
         --temp_dir tmp/
@@ -748,11 +751,11 @@ process METHYLATION_EXTRACTION {
 
     input:
     tuple val(sample_id), path(bam)
-    path genome
+    path index
 
     output:
-    tuple val(sample_id), path("*.cov.gz"),       emit: coverage
-    tuple val(sample_id), path("*CpG_report.txt"),emit: cpg_report
+    tuple val(sample_id), path("*.cov.gz"),          emit: coverage
+    tuple val(sample_id), path("*CpG_report.txt.gz"),emit: cpg_report
     path "*.M-bias.txt",                          emit: mbias
 
     script:
@@ -760,7 +763,7 @@ process METHYLATION_EXTRACTION {
     bismark_methylation_extractor --paired-end \
         --comprehensive --merge_non_CpG \
         --multicore ${task.cpus} \
-        --cytosine_report --genome_folder . \
+        --cytosine_report --genome_folder ${index} \
         --bedGraph --gzip \
         ${bam}
     """
@@ -812,7 +815,7 @@ workflow {
     BISMARK_INDEX(file(params.genome))
     BISMARK_ALIGN(TRIM_GALORE.out.trimmed, BISMARK_INDEX.out.index)
     DEDUPLICATE(BISMARK_ALIGN.out.bam)
-    METHYLATION_EXTRACTION(DEDUPLICATE.out.bam, file(params.genome))
+    METHYLATION_EXTRACTION(DEDUPLICATE.out.bam, BISMARK_INDEX.out.index)
     DMR_ANALYSIS(METHYLATION_EXTRACTION.out.cpg_report.map{ it[1] }.collect())
     MULTIQC(
         TRIM_GALORE.out.reports

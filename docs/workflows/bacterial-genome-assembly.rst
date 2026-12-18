@@ -73,7 +73,7 @@ Implementation
              params: model=config["medaka_model"]
              threads: 8
              shell:
-                 "medaka_polisher -i {input.reads} -d {input.asm} -o results/medaka/ -m {params.model} --bacteria --threads {threads}"
+                 "medaka_consensus -i {input.reads} -d {input.asm} -o results/medaka/ -m {params.model} -t {threads}"
 
          rule quast:
              input: "results/medaka/consensus.fasta"
@@ -84,14 +84,20 @@ Implementation
              input: "results/medaka/consensus.fasta"
              output: "results/busco/short_summary.txt"
              params: lineage=config["busco_lineage"]
-             shell: "busco -i {input} -o results/busco/ -m genome -l {params.lineage} --cpu 8"
+             threads: 8
+             shell:
+                 """
+                 busco -i {input} -o busco --out_path results/ -m genome \
+                   -l {params.lineage} --cpu {threads} --force
+                 cp results/busco/short_summary.specific.*.txt {output}
+                 """
 
          rule bakta_annotate:
              input: "results/medaka/consensus.fasta"
              output: "results/bakta/annotation.gff3"
              params: db=config["bakta_db"]
              shell:
-                 "bakta {input} --db {params.db} --output results/bakta/ --complete --threads 8"
+                 "bakta {input} --db {params.db} --output results/bakta/ --prefix annotation --complete --threads 8 --force"
 
    .. tab:: Nextflow
 
@@ -153,10 +159,10 @@ Implementation
              output: path("consensus.fasta"), emit: consensus
              script:
              """
-             medaka_polisher -i ${reads} -d ${assembly} \
+             medaka_consensus -i ${reads} -d ${assembly} \
                -o medaka_out/ \
                -m ${params.medaka_model} \
-               --bacteria --threads ${task.cpus}
+               -t ${task.cpus}
              cp medaka_out/consensus.fasta consensus.fasta
              """
          }

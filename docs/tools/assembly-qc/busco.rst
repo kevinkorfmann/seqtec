@@ -29,7 +29,7 @@ Enterobacterales lineage database.
 .. code-block:: bash
 
    busco -i medaka_output/consensus.fasta \
-     -o busco_output/ \
+     -o busco_output \
      -m genome \
      -l enterobacterales_odb10 \
      --cpu 8

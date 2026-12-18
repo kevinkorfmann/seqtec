@@ -281,7 +281,7 @@ gel beads into nanoliter aqueous droplets suspended in oil (GEMs):
 \end{description}
 \end{keyconcept}
 
-\subsection{3$'$ vs.\ 5$'$ Gene Expression Chemistry}
+\subsection{\texorpdfstring{3$'$ vs.\ 5$'$}{3' vs. 5'} Gene Expression Chemistry}
 
 \begin{description}[style=nextline]
   \item[3$'$ Gene Expression (GEX)] Captures the 3$'$ end of polyadenylated
@@ -1317,12 +1317,14 @@ process STARSOLO {
     path(whitelist)
 
     output:
+    // Sample-prefixed names: these files are later collected across
+    // samples, and Nextflow refuses to stage identically named inputs
     tuple val(sample_id),
-        path("Solo.out/Gene/filtered/"),
+        path("${sample_id}_filtered"),
         emit: filtered
-    path("Log.final.out"), emit: log
+    path("${sample_id}_Log.final.out"), emit: log
     tuple val(sample_id),
-        path("Aligned.sortedByCoord.out.bam"),
+        path("${sample_id}_Aligned.sortedByCoord.out.bam"),
         emit: bam
 
     script:
@@ -1342,7 +1344,9 @@ process STARSOLO {
       --outSAMtype BAM SortedByCoordinate \
       --outSAMattributes NH HI nM AS CR UR CB UB \
         GX GN \
+      --outFileNamePrefix ${sample_id}_ \
       --runThreadN ${task.cpus}
+    mv ${sample_id}_Solo.out/Gene/filtered ${sample_id}_filtered
     """
 }
 

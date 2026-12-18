@@ -95,7 +95,7 @@ wget ftp://ftp.sra.ebi.ac.uk/vol1/fastq/SRR123/078/SRR12345678/SRR12345678_1.fas
 # Programmatic access with pysradb (Python)
 pip install pysradb
 pysradb metadata --detailed SRP123456
-pysradb download -t 8 SRP123456
+pysradb download -y -t 8 -p SRP123456
 \end{lstlisting}
 
 \begin{tipbox}[title={ENA vs SRA for Downloads}]
@@ -277,7 +277,8 @@ wget https://hgdownload.soe.ucsc.edu/goldenPath/hg19/liftOver/hg19ToHg38.over.ch
 liftOver input_hg19.bed hg19ToHg38.over.chain.gz \
   output_hg38.bed unmapped.bed
 
-# In R, use rtracklayer
+# In R, use rtracklayer (import.chain needs the uncompressed file:
+# gunzip -k hg19ToHg38.over.chain.gz)
 library(rtracklayer)
 chain <- import.chain("hg19ToHg38.over.chain")
 gr_hg38 <- liftOver(gr_hg19, chain)
@@ -407,8 +408,8 @@ my_ngs_project/
 # Snakefile -- Reproducible analysis with containers
 configfile: "config.yaml"
 
-# Use Singularity containers for every rule
-singularity: "docker://continuumio/miniconda3:latest"
+# Default container for rules that do not declare their own
+container: "docker://continuumio/miniconda3:24.1.2-0"
 
 rule all:
     input:
@@ -422,7 +423,9 @@ rule align:
         "results/aligned/{sample}.bam"
     threads: 16
     container:
-        "docker://biocontainers/bwa:v0.7.17_cv1"
+        # must provide both bwa and samtools, e.g. a multi-package
+        # ("mulled") BioContainers image, pinned by tag in config.yaml
+        config["bwa_samtools_image"]
     shell:
         """
         bwa mem -t {threads} {config[reference]} \
@@ -448,17 +451,20 @@ rule report:
 nextflow.enable.dsl = 2
 
 params.reads  = "data/*_{R1,R2}.fastq.gz"
-params.ref    = "ref/GRCh38.fa"
+params.ref    = "ref/GRCh38.fa"   // BWA index files sit next to it
 params.outdir = "results"
+// image that provides both bwa and samtools, pinned by tag
+params.bwa_samtools_image = null
 
 process ALIGN {
-    container 'biocontainers/bwa:v0.7.17_cv1'
+    container params.bwa_samtools_image
     cpus 16
     publishDir "${params.outdir}/aligned", mode: 'copy'
 
     input:
         tuple val(sample_id), path(reads)
         path(ref)
+        path(ref_index)
 
     output:
         tuple val(sample_id), path("*.sorted.bam"), emit: bam
@@ -488,8 +494,10 @@ process REPORT {
 workflow {
     reads_ch = Channel.fromFilePairs(params.reads, checkIfExists: true)
     ref_ch   = Channel.value(file(params.ref))
+    // stage the BWA index (.amb, .ann, .bwt, .pac, .sa) with the FASTA
+    idx_ch   = Channel.fromPath("${params.ref}.*").collect()
 
-    ALIGN(reads_ch, ref_ch)
+    ALIGN(reads_ch, ref_ch, idx_ch)
     REPORT(ALIGN.out.bam.map { it[1] }.collect())
 }
 \end{lstlisting}

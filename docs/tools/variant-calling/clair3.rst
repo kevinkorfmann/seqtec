@@ -33,13 +33,17 @@ Call variants from ONT reads aligned to a reference genome.
 
 .. code-block:: bash
 
+   # Pick the model that matches your chemistry and basecaller
+   ls "${CONDA_PREFIX}/bin/models/"
+   MODEL_NAME="r1041_e82_400bps_sup_v500"
+
    run_clair3.sh \
      --bam_fn=aligned.sorted.bam \
      --ref_fn=reference.fna \
      --output=clair3_output/ \
      --threads=8 \
      --platform="ont" \
-     --model_path="${CONDA_PREFIX}/bin/models/ont" \
+     --model_path="${CONDA_PREFIX}/bin/models/${MODEL_NAME}" \
      --sample_name=sample1 \
      --include_all_ctgs
 
@@ -65,7 +69,9 @@ Key Parameters
        HiFi, or ``ilmn`` for Illumina.
    * - ``--model_path``
      - Path to the pre-trained model directory matching the sequencing
-       platform and chemistry.
+       platform, chemistry, and basecaller model. Models that are not bundled
+       with the Bioconda package (for example the R10.4.1 Dorado models) can
+       be downloaded from the ONT Rerio repository.
    * - ``--sample_name``
      - Sample name to embed in the VCF header.
    * - ``--include_all_ctgs``

@@ -599,7 +599,7 @@ SAMPLES = config["samples"]
 GENOME = config["genome_fasta"]
 GENOME_INDEX = config["genome_bwa_index"]
 CHROMSIZES = config["chromsizes"]
-RESOLUTION = config["resolution"]  # e.g., 10000
+RESOLUTION = config["resolution"]  # base bin size, e.g., 5000
 
 rule all:
     input:
@@ -671,9 +671,11 @@ rule balance_and_zoomify:
     conda: "envs/hic.yaml"
     shell:
         """
+        # zoomify can only coarsen: every resolution must be a
+        # multiple of the base bin size (5 kb here)
         cooler balance {input.cool} --force
         cooler zoomify {input.cool} \
-            --resolutions 1000,5000,10000,25000,50000,\
+            --resolutions 5000,10000,25000,50000,\
 100000,250000,500000,1000000 \
             --balance \
             --out {output.mcool}
@@ -684,7 +686,7 @@ rule call_compartments:
         mcool = "results/cool/{sample}.mcool"
     output:
         compartments = "results/compartments/{sample}_compartments.bed",
-        eigenvector = "results/compartments/{sample}_eigenvector.bw"
+        eigenvector = "results/compartments/{sample}.cis.vecs.tsv"
     params:
         resolution = 100000
     conda: "envs/hic.yaml"
@@ -706,20 +708,21 @@ rule call_tads:
         mcool = "results/cool/{sample}.mcool"
     output:
         tads = "results/tads/{sample}_tads.bed",
-        insulation = "results/tads/{sample}_insulation.bw"
+        insulation = "results/tads/{sample}_insulation.tsv"
     params:
         resolution = 25000,
         window = 500000
     conda: "envs/hic.yaml"
     shell:
         """
+        # window size is a positional argument, given in bp
         cooltools insulation \
             {input.mcool}::resolutions/{params.resolution} \
-            --window-pixels {params.window} \
-            -o results/tads/{wildcards.sample}_insulation.tsv
+            {params.window} \
+            -o {output.insulation}
 
         python scripts/insulation_to_tads.py \
-            results/tads/{wildcards.sample}_insulation.tsv \
+            {output.insulation} \
             {output.tads}
         """
 
@@ -750,7 +753,8 @@ rule plot_contact_map:
     conda: "envs/hic.yaml"
     shell:
         """
-        hicPlotMatrix --matrix {input.mcool} \
+        hicPlotMatrix \
+            --matrix {input.mcool}::/resolutions/{params.resolution} \
             --region {params.region} \
             --log1p \
             --colorMap RdYlBu_r \
@@ -779,9 +783,11 @@ nextflow.enable.dsl=2
 
 params.reads       = "raw_data/*_R{1,2}.fastq.gz"
 params.genome      = "reference/genome.fa"
-params.bwa_index   = "reference/genome"
-params.chromsizes  = "reference/chromsizes.txt"
-params.resolution  = 10000
+// Used directly inside task work directories: must be absolute
+params.bwa_index   = "${launchDir}/reference/genome"
+params.chromsizes  = "${launchDir}/reference/chromsizes.txt"
+params.base_res    = 5000    // base bin size of the cooler
+params.resolution  = 10000   // resolution for loop calling
 params.outdir      = "results"
 params.plot_region = "chr1:50000000-55000000"
 
@@ -834,13 +840,13 @@ process CREATE_COOLER {
     cooler cload pairs \
         -c1 2 -p1 3 -c2 4 -p2 5 \
         --assembly hg38 \
-        ${params.chromsizes}:${params.resolution} \
+        ${params.chromsizes}:${params.base_res} \
         ${pairs} ${sample_id}.cool
 
     cooler balance ${sample_id}.cool --force
 
     cooler zoomify ${sample_id}.cool \
-        --resolutions 1000,5000,10000,25000,50000,\
+        --resolutions 5000,10000,25000,50000,\
 100000,250000,500000,1000000 \
         --balance \
         --out ${sample_id}.mcool
@@ -889,7 +895,7 @@ process CALL_TADS {
     """
     cooltools insulation \
         ${mcool}::resolutions/25000 \
-        --window-pixels 500000 \
+        500000 \
         -o ${sample_id}_insulation.tsv
 
     python ${projectDir}/scripts/insulation_to_tads.py \
@@ -931,7 +937,7 @@ process PLOT_CONTACT_MAP {
 
     script:
     """
-    hicPlotMatrix --matrix ${mcool} \
+    hicPlotMatrix --matrix ${mcool}::/resolutions/25000 \
         --region ${params.plot_region} \
         --log1p --colorMap RdYlBu_r \
         --outFileName ${sample_id}_contact_map.png \

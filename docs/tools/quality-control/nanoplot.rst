@@ -26,8 +26,8 @@ your data.
 
 .. code-block:: bash
 
-   # From BAM file (recommended for nanopore)
-   NanoPlot --bam reads.bam -o nanoplot_output/ --plots dot kde
+   # From unaligned BAM (recommended for nanopore; use --bam for aligned BAM)
+   NanoPlot --ubam reads.bam -o nanoplot_output/ --plots dot kde
 
    # From FASTQ
    NanoPlot --fastq reads.fastq.gz -o nanoplot_output/ --N50 --loglength

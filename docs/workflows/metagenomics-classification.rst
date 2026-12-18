@@ -88,7 +88,7 @@ Implementation
                  bracken -d {params.db} \
                    -i {input.report} \
                    -o {output} \
-                   -r 1000 -l S -t 10
+                   -r 300 -l S -t 10
                  """
 
          rule krona:
@@ -166,7 +166,7 @@ Implementation
              bracken -d ${kraken2_db} \
                -i ${report} \
                -o ${sample_id}_bracken.txt \
-               -r 1000 -l S -t 10
+               -r 300 -l S -t 10
              """
          }
 

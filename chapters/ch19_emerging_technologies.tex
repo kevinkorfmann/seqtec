@@ -412,14 +412,15 @@ If you suspect a rare Mendelian condition, encoding your phenotype as a \textbf{
 If you have obtained ONT or PacBio HiFi data, additional analysis layers are available:
 
 \begin{lstlisting}[language=bash, caption={Personal methylome analysis with Oxford Nanopore data.}]
-# Basecall with Dorado (includes 5mC methylation calling)
+# Basecall with Dorado (includes 5mC/5hmC calling at CpG sites)
 dorado basecaller dna_r10.4.1_e8.2_400bps_sup@v4.3.0 \
-  --modified-bases 5mC_CpG \
+  --modified-bases 5mCG_5hmCG \
   pod5_dir/ > calls.bam
 
-# Align to reference
-samtools fastq calls.bam | \
-  minimap2 -ax map-ont GRCh38.fa - | \
+# Align to reference, carrying the MM/ML modification tags along
+# (-T copies them into the FASTQ header, -y into the alignments)
+samtools fastq -T MM,ML calls.bam | \
+  minimap2 -ax map-ont -y GRCh38.fa - | \
   samtools sort -o aligned.bam && samtools index aligned.bam
 
 # Extract per-CpG methylation
@@ -427,7 +428,7 @@ modkit pileup aligned.bam methylation.bedmethyl \
   --ref GRCh38.fa --preset traditional
 
 # Compute global CpG methylation statistics
-awk 'NR>1 {sum+=$11; count++} END {print "Mean CpG methylation:", sum/count "%"}' \
+awk '{sum+=$11; count++} END {print "Mean CpG methylation:", sum/count "%"}' \
   methylation.bedmethyl
 \end{lstlisting}
 
@@ -811,6 +812,7 @@ process DEEPVARIANT {
     output:
     tuple val(sample_id),
           path("${sample_id}.vcf.gz"),
+          path("${sample_id}.vcf.gz.tbi"),
           emit: vcf
 
     script:
@@ -830,7 +832,7 @@ process MERGE_VCFS {
     publishDir "${params.outdir}/combined", mode: 'copy'
 
     input:
-    path(vcfs)
+    path(vcfs)   // VCFs together with their .tbi indexes
 
     output:
     path("multisample.vcf.gz"), emit: merged
@@ -838,7 +840,7 @@ process MERGE_VCFS {
 
     script:
     """
-    bcftools merge ${vcfs} \
+    bcftools merge *.vcf.gz \
         --threads ${task.cpus} \
         -Oz -o multisample.vcf.gz
     tabix -p vcf multisample.vcf.gz
@@ -851,7 +853,8 @@ workflow {
     DEEPVARIANT(SURJECT_TO_BAM.out.bam)
 
     DEEPVARIANT.out.vcf
-        .map { sample_id, vcf -> vcf }
+        .map { sample_id, vcf, tbi -> [vcf, tbi] }
+        .flatten()
         .collect()
         .set { all_vcfs }
 

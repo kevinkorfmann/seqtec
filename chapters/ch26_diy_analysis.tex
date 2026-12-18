@@ -58,8 +58,9 @@ bash Miniforge3-Linux-x86_64.sh
 # Restart your shell or run: source ~/.bashrc
 
 # Step 2: Create the nanopore analysis environment
+# (Dorado is not distributed through conda: download the binary
+#  release from Oxford Nanopore and add its bin/ directory to PATH)
 mamba create -n nanopore -c conda-forge -c bioconda \
-  dorado=0.8.0 \
   nanoplot=1.42.0 \
   pycoqc=2.5.2 \
   fastqc=0.12.1 \
@@ -73,6 +74,7 @@ mamba create -n nanopore -c conda-forge -c bioconda \
   kraken2=2.1.3 \
   bracken=2.9 \
   krona=2.8.1 \
+  krakentools=1.2 \
   minimap2=2.28 \
   samtools=1.21 \
   bcftools=1.21 \
@@ -126,12 +128,13 @@ prefetch SRR28370649
 fasterq-dump --threads 4 SRR28370649 -O data/ecoli/
 
 # For BAM input (preferred for ONT data)
-# Many ONT datasets are deposited as uBAM; check the SRA entry
-wget -P data/ecoli/ \
-  https://sra-pub-src-1.s3.amazonaws.com/SRR28370649/reads.bam
+# Many ONT datasets are deposited as uBAM. The original file name is
+# listed under "Data access" on the run's SRA page; substitute it below:
+wget -O data/ecoli/reads.bam \
+  "https://sra-pub-src-1.s3.amazonaws.com/SRR28370649/<original_file>.bam.1"
 
 # Verify download integrity
-samtools quickcheck data/ecoli/reads.bam && echo "OK" || echo "CORRUPT"
+samtools quickcheck -u data/ecoli/reads.bam && echo "OK" || echo "CORRUPT"
 \end{lstlisting}
 
 %% ============================================================
@@ -232,8 +235,8 @@ Quality control (\acrshort{QC}) is the critical checkpoint between raw data and 
 \software{NanoPlot} generates publication-quality plots and summary statistics tailored to long-read data.
 
 \begin{lstlisting}[language=bash,caption={Running NanoPlot on basecalled data.},label=lst:diy-nanoplot]
-# From BAM file (recommended)
-NanoPlot --bam basecalled.bam \
+# From unaligned BAM (recommended; use --bam for aligned BAM files)
+NanoPlot --ubam basecalled.bam \
   --outdir qc/nanoplot \
   --threads 8 \
   --loglength \
@@ -404,24 +407,25 @@ Key \software{Flye} parameters:
 \software{Medaka} uses a neural network to correct remaining errors in the assembly consensus by re-examining the raw read alignments. This step typically improves accuracy from $\sim$Q30--Q40 to $\sim$Q50+ for SUP-basecalled data.
 
 \begin{lstlisting}[language=bash,caption={Polishing the assembly with Medaka.},label=lst:diy-medaka]
-# Polish with Medaka
-medaka_polisher \
-  --threads 8 \
-  --model r1041_e82_400bps_sup_v4.3.0 \
-  --bacteria \
+# Polish with Medaka (medaka_consensus aligns the reads to the draft,
+# runs the neural network, and stitches the corrected contigs)
+medaka_consensus \
   -i filtered_reads.fastq.gz \
   -d assembly/flye/assembly.fasta \
-  -o assembly/medaka
+  -o assembly/medaka \
+  -m r1041_e82_400bps_sup_v4.3.0 \
+  -t 8
 
 # The polished assembly is:
 # assembly/medaka/consensus.fasta
 
-# Alternative: use medaka_polisher for more control
-# medaka_polisher aligns reads, runs inference, and stitches results
+# Alternative for native bacterial DNA: replace the -m option with
+# --bacteria to use the methylation-aware bacterial model
+# List all available models with: medaka tools list_models
 \end{lstlisting}
 
 \begin{warningbox}[title={Medaka Model Must Match Basecalling Model}]
-Medaka's neural network was trained on data basecalled with a specific model. Using the wrong Medaka model can \emph{decrease} assembly quality. Always match the Medaka model to your basecalling chemistry and model. Check available models with: \texttt{medaka --help} and look for models matching your flowcell (e.g., \texttt{r1041\_e82\_400bps\_sup\_v4.3.0} for R10.4.1 SUP data). If in doubt, run \texttt{medaka smolecule --help} or check the Medaka GitHub repository.
+Medaka's neural network was trained on data basecalled with a specific model. Using the wrong Medaka model can \emph{decrease} assembly quality. Always match the Medaka model to your basecalling chemistry and model. List the available models with \texttt{medaka tools list\_models} and pick the one matching your flow cell, speed, and basecaller version (e.g., \texttt{r1041\_e82\_400bps\_sup\_v4.3.0} for R10.4.1 data basecalled with the SUP v4.3.0 model). If in doubt, check the Medaka GitHub repository.
 \end{warningbox}
 
 \subsection{Step 4: Assembly Assessment with QUAST}
@@ -634,12 +638,12 @@ rule medaka_polish:
     threads: 8
     shell:
         """
-        medaka_polisher \
+        medaka_consensus \
           -i {input.reads} \
           -d {input.assembly} \
           -o {params.outdir} \
-          --model {params.model} \
-          --threads {threads} --bacteria
+          -m {params.model} \
+          -t {threads}
         """
 
 rule quast:
@@ -674,7 +678,7 @@ rule busco:
           -o {SAMPLE} -m genome \
           -l {params.lineage} \
           --cpu {threads} \
-          --out_path {params.outdir}
+          --out_path {params.outdir} --force
         cp {params.outdir}/{SAMPLE}/short_summary.*.txt \
            {output}
         """
@@ -694,7 +698,7 @@ rule bakta_annotate:
           --db {params.db} \
           --output {params.outdir} \
           --prefix {SAMPLE} \
-          --threads {threads} --complete
+          --threads {threads} --complete --force
         """
 \end{lstlisting}
 
@@ -806,11 +810,11 @@ process MEDAKA {
 
     script:
     """
-    medaka_polisher \
+    medaka_consensus \
       -i ${reads} -d ${assembly} \
       -o medaka_out \
-      --model ${params.medaka_model} \
-      --threads ${task.cpus} --bacteria
+      -m ${params.medaka_model} \
+      -t ${task.cpus}
     """
 }
 
@@ -821,7 +825,7 @@ process QUAST {
 
     input:
         path(assembly)
-        val(reference)
+        path(reference)   // optional: pass [] to skip
     output: path("quast_out/*"), emit: report
 
     script:
@@ -880,7 +884,8 @@ workflow {
     CHOPPER(BAM_TO_FASTQ.out.fastq)
     FLYE(CHOPPER.out.filtered)
     MEDAKA(CHOPPER.out.filtered, FLYE.out.assembly)
-    QUAST(MEDAKA.out.polished, params.reference)
+    QUAST(MEDAKA.out.polished,
+          params.reference ? file(params.reference) : [])
     BUSCO(MEDAKA.out.polished)
     BAKTA(MEDAKA.out.polished, db_ch)
 }
@@ -903,11 +908,14 @@ The database is the foundation of any Kraken2 analysis. Different databases offe
 # Includes archaea, bacteria, viral, plasmid, human, UniVec_Core
 kraken2-build --standard --db db/kraken2_standard --threads 8
 
-# Option 2: PlusPF database (includes protozoa & fungi; ~100 GB)
+# Option 2: PlusPF database (standard + protozoa & fungi; ~100 GB)
 # Recommended for environmental samples
-kraken2-build --standard --db db/kraken2_pluspf \
-  --threads 8 \
-  --protein  # include protein-level matches
+kraken2-build --download-taxonomy --db db/kraken2_pluspf
+for lib in archaea bacteria viral plasmid human UniVec_Core \
+           protozoa fungi; do
+  kraken2-build --download-library $lib --db db/kraken2_pluspf
+done
+kraken2-build --build --db db/kraken2_pluspf --threads 8
 
 # Option 3: Pre-built databases (fastest setup!)
 # Download from https://benlangmead.github.io/aws-indexes/k2
@@ -918,7 +926,7 @@ tar -xzf db/k2_standard_20240904.tar.gz -C db/kraken2_standard
 
 # Option 4: Custom database (e.g., fish species for eDNA)
 kraken2-build --download-taxonomy --db db/kraken2_fish
-# Add custom genomes
+# Add custom genomes (FASTA headers need a taxid, e.g. ">seq1|kraken:taxid|8030")
 for genome in custom_genomes/*.fasta; do
   kraken2-build --add-to-library "$genome" --db db/kraken2_fish
 done
@@ -939,7 +947,6 @@ kraken2 \
   --threads 8 \
   --output kraken2/classifications.txt \
   --report kraken2/report.txt \
-  --report-minimizer-data \
   --minimum-hit-groups 3 \
   reads.fastq.gz
 
@@ -959,8 +966,10 @@ The \texttt{--minimum-hit-groups 3} parameter requires at least 3 groups of cons
 \software{Bracken} re-estimates species-level abundances from Kraken2 results by redistributing reads assigned to higher taxonomic levels.
 
 \begin{lstlisting}[language=bash,caption={Running Bracken for abundance estimation.},label=lst:diy-bracken]
-# Build Bracken database (one-time step, per Kraken2 DB)
-bracken-build -d db/kraken2_standard -t 8 -l 1000
+# The pre-built Kraken2 databases already contain Bracken k-mer
+# distributions for read lengths 50-300 bp, so no build step is needed.
+# (bracken-build -d DB -t 8 -l LEN only works on a database you built
+#  yourself, because it needs the library FASTA files.)
 
 # Run Bracken at species level
 bracken \
@@ -968,11 +977,11 @@ bracken \
   -i kraken2/report.txt \
   -o bracken/species_abundance.txt \
   -w bracken/report_bracken.txt \
-  -r 1000 \
+  -r 300 \
   -l S \
   -t 10
 
-# -r 1000 : read length (approximate; use your median read length)
+# -r 300  : k-mer distribution to use (longest one shipped; fine for long reads)
 # -l S    : taxonomic level (S=species, G=genus, F=family)
 # -t 10   : minimum reads to keep a taxon
 
@@ -1028,7 +1037,7 @@ bracken \
   -d db/kraken2_pluspf \
   -i results/pond/kraken2_report.txt \
   -o results/pond/bracken_species.txt \
-  -r 1000 -l S -t 5
+  -r 300 -l S -t 5
 
 # Step 4: Visualise
 kreport2krona.py -r results/pond/kraken2_report.txt \
@@ -1067,7 +1076,7 @@ bracken \
   -d db/kraken2_standard \
   -i results/sushi/report.txt \
   -o results/sushi/bracken_species.txt \
-  -r 1000 -l S -t 5
+  -r 300 -l S -t 5
 
 # Common findings for mislabelled sushi:
 # "White tuna" often = Escolar (Lepidocybium flavobrunneum)
@@ -1151,7 +1160,7 @@ run_clair3.sh \
   --output=variants/clair3 \
   --threads=16 \
   --platform="ont" \
-  --model_path="${CONDA_PREFIX}/bin/models/ont" \
+  --model_path="${CONDA_PREFIX}/bin/models/r1041_e82_400bps_sup_v430" \
   --sample_name="HG002" \
   --include_all_ctgs
 
@@ -1183,7 +1192,7 @@ Raw variant calls should be filtered to remove low-confidence calls before downs
 \begin{lstlisting}[language=bash,caption={Filtering variants with bcftools.},label=lst:diy-bcftools]
 # Filter by quality and depth
 bcftools filter \
-  -i 'QUAL>=20 && INFO/DP>=10' \
+  -i 'QUAL>=20 && FMT/DP>=10' \
   -o variants/clair3/filtered.vcf.gz \
   -O z \
   variants/clair3/merge_output.vcf.gz
@@ -1265,14 +1274,14 @@ The Integrative Genomics Viewer (\software{IGV}) is an essential tool for visual
 \label{subsec:diyanalysis:igv_basics}
 
 \begin{lstlisting}[language=bash,caption={Preparing files for IGV and launching from the command line.},label=lst:diy-igv-prep]
-# Ensure BAM is sorted and indexed
-samtools sort aligned/HG002.sorted.bam -o aligned/HG002.sorted.bam
+# The BAM must be coordinate-sorted and indexed (already done above;
+# never sort a file onto itself -- that destroys it)
 samtools index aligned/HG002.sorted.bam
 
 # Ensure VCF is sorted, compressed, and indexed
 bcftools sort variants/clair3/filtered.vcf.gz \
-  -o variants/clair3/filtered.sorted.vcf.gz
-bcftools index variants/clair3/filtered.sorted.vcf.gz
+  -O z -o variants/clair3/filtered.sorted.vcf.gz
+bcftools index --tbi variants/clair3/filtered.sorted.vcf.gz
 
 # Launch IGV (if installed locally)
 # Download from https://igv.org/doc/desktop/#DownloadPage/
@@ -1457,11 +1466,11 @@ import condacolab
 condacolab.install()
 
 # Install tools
+# (run this in a new cell: condacolab restarts the kernel once)
 !mamba install -y -c conda-forge -c bioconda \
-  nanoplot flye medaka minimap2 samtools
+  nanoplot flye medaka minimap2 samtools sra-tools
 
 # Upload your data (or download from SRA)
-!pip install -q sra-tools
 !prefetch SRR28370649
 !fasterq-dump SRR28370649 -O data/
 
@@ -1627,11 +1636,11 @@ rule medaka_polish:
     threads: 8
     shell:
         """
-        medaka_polisher \
+        medaka_consensus \
           -i {input.reads} -d {input.draft} \
           -o {params.outdir} \
-          --model {params.model} \
-          --threads {threads} --bacteria
+          -m {params.model} \
+          -t {threads}
         """
 
 # ---- Quality Assessment ----
@@ -1683,7 +1692,7 @@ rule bakta_annotate:
         bakta {input} --db {params.db} \
           --output {params.outdir} \
           --prefix {SAMPLE} \
-          --threads {threads} --complete
+          --threads {threads} --complete --force
         """
 \end{lstlisting}
 
@@ -1873,10 +1882,10 @@ process MEDAKA {
 
     script:
     """
-    medaka_polisher -i ${reads} -d ${draft} \
+    medaka_consensus -i ${reads} -d ${draft} \
       -o medaka_out \
-      --model ${params.medaka_model} \
-      --threads ${task.cpus} --bacteria
+      -m ${params.medaka_model} \
+      -t ${task.cpus}
     """
 }
 
@@ -1887,7 +1896,7 @@ process QUAST {
 
     input:
         path(assembly)
-        val(reference)
+        path(reference)   // optional: pass [] to skip
     output: path("quast_out/*"), emit: report
 
     script:
@@ -1954,7 +1963,8 @@ workflow {
     MEDAKA(CHOPPER.out.filtered, FLYE.out.assembly)
 
     // Assessment (runs in parallel)
-    QUAST(MEDAKA.out.polished, params.reference)
+    QUAST(MEDAKA.out.polished,
+          params.reference ? file(params.reference) : [])
     BUSCO(MEDAKA.out.polished)
 
     // Annotation
@@ -2010,12 +2020,14 @@ process {
 
 // Timeline and report
 timeline {
-    enabled = true
-    file    = "${params.outdir}/pipeline_info/timeline.html"
+    enabled   = true
+    overwrite = true
+    file      = "${params.outdir}/pipeline_info/timeline.html"
 }
 report {
-    enabled = true
-    file    = "${params.outdir}/pipeline_info/report.html"
+    enabled   = true
+    overwrite = true
+    file      = "${params.outdir}/pipeline_info/report.html"
 }
 \end{lstlisting}
 

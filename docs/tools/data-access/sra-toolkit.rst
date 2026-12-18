@@ -102,8 +102,10 @@ After compression:
 * ``SRR12345678_1.fastq.gz`` / ``SRR12345678_2.fastq.gz``
 
 For single-end runs, a single ``SRR12345678.fastq`` file is produced. The
-``prefetch`` command downloads an ``.sra`` file to the local cache
-(``~/ncbi/`` by default), which ``fasterq-dump`` then converts to FASTQ.
+``prefetch`` command downloads an ``.sra`` file into a directory named after
+the accession (``./SRR12345678/`` in the current working directory, unless a
+user repository has been set with ``vdb-config``), which ``fasterq-dump`` then
+converts to FASTQ.
 
 See Also
 --------

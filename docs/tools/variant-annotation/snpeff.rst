@@ -18,7 +18,7 @@ Installation
 
 .. code-block:: bash
 
-   mamba install -c bioconda snpsift
+   mamba install -c bioconda snpeff snpsift
 
 This installs both SnpEff and SnpSift.
 

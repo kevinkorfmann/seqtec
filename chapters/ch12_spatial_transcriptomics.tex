@@ -891,7 +891,7 @@ rule spaceranger_count:
     output:
         h5="results/spaceranger/{sample}/outs/"
            "filtered_feature_bc_matrix.h5",
-        spatial="results/spaceranger/{sample}/outs/spatial/",
+        spatial=directory("results/spaceranger/{sample}/outs/spatial"),
         web="results/spaceranger/{sample}/outs/"
             "web_summary.html"
     threads: 12
@@ -907,6 +907,9 @@ rule spaceranger_count:
             "capture_area"].iloc[0]
     shell:
         """
+        # Snakemake pre-creates output directories, but Space Ranger
+        # refuses to start in an existing non-pipestance directory
+        rm -rf {params.outdir}
         spaceranger count \
           --id={wildcards.sample} \
           --transcriptome={input.reference} \
@@ -914,6 +917,7 @@ rule spaceranger_count:
           --image={input.image} \
           --slide={params.slide} \
           --area={params.area} \
+          --create-bam=false \
           --localcores={threads} \
           --localmem=60 \
           --output-dir={params.outdir}
@@ -926,7 +930,7 @@ rule squidpy_analysis:
             "filtered_feature_bc_matrix.h5",
             sample=SAMPLES),
         spatial_dirs=expand(
-            "results/spaceranger/{sample}/outs/spatial/",
+            "results/spaceranger/{sample}/outs/spatial",
             sample=SAMPLES)
     output:
         h5ad="results/squidpy/spatial_analysis.h5ad",
@@ -1024,11 +1028,13 @@ process SPACERANGER_COUNT {
     path(reference)
 
     output:
+    // Sample-prefixed names so that outputs can be collected
+    // across samples without file name collisions
     tuple val(sample_id),
-        path("outs/filtered_feature_bc_matrix.h5"),
-        path("outs/spatial/"),
+        path("${sample_id}_filtered_feature_bc_matrix.h5"),
+        path("${sample_id}_spatial"),
         emit: counts
-    path("outs/web_summary.html"), emit: web_summary
+    path("${sample_id}_web_summary.html"), emit: web_summary
 
     script:
     """
@@ -1039,8 +1045,16 @@ process SPACERANGER_COUNT {
       --image=${image} \
       --slide=${slide} \
       --area=${area} \
+      --create-bam=false \
       --localcores=${task.cpus} \
       --localmem=60
+
+    # Space Ranger writes to <id>/outs/
+    mv ${sample_id}/outs/filtered_feature_bc_matrix.h5 \
+       ${sample_id}_filtered_feature_bc_matrix.h5
+    mv ${sample_id}/outs/spatial ${sample_id}_spatial
+    cp ${sample_id}/outs/web_summary.html \
+       ${sample_id}_web_summary.html
     """
 }
 

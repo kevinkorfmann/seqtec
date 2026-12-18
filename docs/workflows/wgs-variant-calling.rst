@@ -211,7 +211,7 @@ Implementation
          params.reads     = "data/*_{R1,R2}.fastq.gz"
          params.ref       = "ref/GRCh38.fa"
          params.outdir    = "results"
-         params.dbsnp     = "ref/dbsnp_156.vcf.gz"
+
 
          process FASTP {
              tag "${sample_id}"
@@ -240,6 +240,7 @@ Implementation
              input:
                  tuple val(sample_id), path(reads)
                  path(ref)
+                 path(ref_idx)
              output:
                  tuple val(sample_id), path("*.sorted.bam"), path("*.sorted.bam.bai"), emit: bam
              script:
@@ -274,6 +275,7 @@ Implementation
              input:
                  tuple val(sample_id), path(bam), path(bai)
                  path(ref)
+                 path(ref_idx)
              output: tuple val(sample_id), path("*.g.vcf.gz"), path("*.g.vcf.gz.tbi"), emit: gvcf
              script:
              """
@@ -290,6 +292,7 @@ Implementation
                  path(gvcfs)
                  path(tbis)
                  path(ref)
+                 path(ref_idx)
              output: path("all_samples.vcf.gz"), emit: vcf
              script:
              def gvcf_args = gvcfs.collect { "-V ${it}" }.join(' ')
@@ -316,17 +319,24 @@ Implementation
 
          workflow {
              reads_ch = Channel.fromFilePairs(params.reads, checkIfExists: true)
-             ref_ch   = Channel.value(file(params.ref))
+             ref      = file(params.ref)
+             ref_ch   = Channel.value(ref)
+             // Stage the index files that sit next to the FASTA
+             // (.fai, bwa-mem2 index, and the GATK sequence dictionary)
+             ref_idx_ch = Channel
+                 .fromPath(["${params.ref}.*", "${ref.parent}/${ref.baseName}.dict"],
+                           checkIfExists: true)
+                 .collect()
 
              FASTP(reads_ch)
-             BWA_MEM2(FASTP.out.trimmed, ref_ch)
+             BWA_MEM2(FASTP.out.trimmed, ref_ch, ref_idx_ch)
              MARKDUP(BWA_MEM2.out.bam)
-             HAPLOTYPE_CALLER(MARKDUP.out.bam, ref_ch)
+             HAPLOTYPE_CALLER(MARKDUP.out.bam, ref_ch, ref_idx_ch)
 
              gvcfs = HAPLOTYPE_CALLER.out.gvcf.map { it[1] }.collect()
              tbis  = HAPLOTYPE_CALLER.out.gvcf.map { it[2] }.collect()
 
-             JOINT_GENOTYPE(gvcfs, tbis, ref_ch)
+             JOINT_GENOTYPE(gvcfs, tbis, ref_ch, ref_idx_ch)
              VEP_ANNOTATE(JOINT_GENOTYPE.out.vcf)
          }
 

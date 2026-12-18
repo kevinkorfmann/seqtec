@@ -669,16 +669,21 @@ rule ribocode:
         orfs="results/{sample}/ribocode/ORF_result.txt"
     params:
         annotation=ANNOTATION,
+        genome=GENOME,
         outdir="results/{sample}/ribocode"
     conda:
         "envs/ribocode.yaml"
     shell:
         """
         prepare_transcripts -g {params.annotation} \
-            -o {params.outdir}/annot
+            -f {params.genome} -o {params.outdir}/annot
+        # metaplots finds the periodic read lengths and P-site
+        # offsets and writes them to <prefix>_pre_config.txt
+        metaplots -a {params.outdir}/annot -r {input.bam} \
+            -o {params.outdir}/metaplots
         RiboCode -a {params.outdir}/annot \
-            -c {params.outdir}/config.txt \
-            -l no -g -o {params.outdir}/ORF_result.txt
+            -c {params.outdir}/metaplots_pre_config.txt \
+            -l no -g -o {params.outdir}/ORF_result
         """
 
 rule translational_efficiency:
@@ -717,6 +722,7 @@ params.reads        = "data/*.fastq.gz"
 params.rrna_index   = "/ref/rrna_bowtie2"
 params.star_index   = "/ref/star_index"
 params.gtf          = "/ref/gencode.v44.annotation.gtf"
+params.genome       = "/ref/GRCh38.primary_assembly.genome.fa"
 params.outdir       = "results"
 params.adapter      = "AGATCGGAAGAGCACACGTCT"
 params.min_length   = 20
@@ -828,10 +834,12 @@ process RIBOCODE {
 
     script:
     """
-    prepare_transcripts -g ${params.gtf} -o annot
+    prepare_transcripts -g ${params.gtf} \
+        -f ${params.genome} -o annot
+    metaplots -a annot -r ${trans_bam} -o metaplots
     RiboCode -a annot \
-        -c config.txt -l no -g \
-        -o ORF_result.txt
+        -c metaplots_pre_config.txt -l no -g \
+        -o ORF_result
     """
 }
 

@@ -478,17 +478,18 @@ GENOME = config["genome_index"]    # Bowtie2 index prefix
 BLACKLIST = config["blacklist"]
 EFFECTIVE_GENOME = config["effective_genome_size"]
 
+BROAD  = [s for s in SAMPLES if SAMPLES[s]["mark"] in
+          ["H3K27me3", "H3K9me3", "H3K36me3"]]
+NARROW = [s for s in SAMPLES if SAMPLES[s]["mark"] in
+          ["H3K4me3", "H3K27ac"]]
+
 rule all:
     input:
         "results/multiqc/multiqc_report.html",
         expand("results/peaks/{sample}_peaks.broadPeak",
-               sample=[s for s in SAMPLES
-                       if SAMPLES[s]["mark"] in
-                       ["H3K27me3","H3K9me3","H3K36me3"]]),
+               sample=BROAD),
         expand("results/peaks/{sample}_peaks.narrowPeak",
-               sample=[s for s in SAMPLES
-                       if SAMPLES[s]["mark"] in
-                       ["H3K4me3","H3K27ac"]]),
+               sample=NARROW),
         expand("results/bigwig/{sample}.bw", sample=SAMPLES),
         "results/deeptools/heatmap_TSS.pdf",
         "results/diffbind/differential_binding.tsv",
@@ -528,7 +529,8 @@ rule bowtie2_align:
             --threads {threads} \
             -x {GENOME} \
             -1 {input.r1} -2 {input.r2} \
-        | samtools sort -@ {threads} -O bam -o - \
+        | samtools fixmate -m -u - - \
+        | samtools sort -@ {threads} -u \
         | samtools markdup -r -@ {threads} - {output.bam}
         samtools index {output.bam}
         """
@@ -642,9 +644,9 @@ rule deeptools_heatmap:
 rule diffbind:
     input:
         peaks = expand("results/peaks/{sample}_peaks.narrowPeak",
-                       sample=SAMPLES),
+                       sample=NARROW),
         bams = expand("results/filtered/{sample}_filtered.bam",
-                      sample=SAMPLES)
+                      sample=NARROW)
     output:
         "results/diffbind/differential_binding.tsv"
     conda: "envs/diffbind.yaml"
@@ -679,9 +681,10 @@ rule multiqc:
 nextflow.enable.dsl=2
 
 params.reads          = "raw_data/*_R{1,2}.fastq.gz"
-params.genome_index   = "reference/genome"
-params.genome_fasta   = "reference/genome.fa"
-params.blacklist      = "reference/blacklist.bed"
+// Used directly inside task work directories: must be absolute
+params.genome_index   = "${launchDir}/reference/genome"
+params.genome_fasta   = "${launchDir}/reference/genome.fa"
+params.blacklist      = "${launchDir}/reference/blacklist.bed"
 params.effective_size = "2.7e9"
 params.tss_bed        = "reference/tss_regions.bed"
 params.sample_sheet   = "sample_sheet.csv"
@@ -728,7 +731,8 @@ process BOWTIE2_ALIGN {
         --threads ${task.cpus} \
         -x ${params.genome_index} \
         -1 ${reads[0]} -2 ${reads[1]} \
-    | samtools sort -@ ${task.cpus} -O bam \
+    | samtools fixmate -m -u - - \
+    | samtools sort -@ ${task.cpus} -u \
     | samtools markdup -r -@ ${task.cpus} - \
         ${sample_id}.bam
     samtools index ${sample_id}.bam
